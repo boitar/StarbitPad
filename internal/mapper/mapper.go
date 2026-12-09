@@ -9,6 +9,7 @@ import (
 	"example.com/petit-planet-suite/internal/config"
 	"example.com/petit-planet-suite/internal/input"
 	"example.com/petit-planet-suite/internal/model"
+	"example.com/petit-planet-suite/internal/uinav"
 )
 
 const (
@@ -27,6 +28,7 @@ var physicalButtons = []string{
 }
 
 type Output struct {
+	Navigation    uinav.Intent        `json:"-"`
 	Events        []input.ActionEvent `json:"events"`
 	Pressed       []string            `json:"pressed"`
 	Released      []string            `json:"released"`
@@ -41,6 +43,7 @@ type Output struct {
 }
 
 type Engine struct {
+	nav              *uinav.Navigator
 	previousButtons  map[string]bool
 	previousLayer    string
 	pressedAt        map[string]time.Time
@@ -117,8 +120,12 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 		}
 	}
 
+	canMap := active && settings.MappingEnabled && !pauseChord
+	nav := e.stepNavigation(pad, buttons, canMap && !settings.GlobalTest, pauseChord || overlayChord || cursorChord, now)
+	output.Navigation = nav.Intent
+	cursorMode := e.menuMode || nav.Cursor
 	layer := "base"
-	if e.menuMode {
+	if cursorMode {
 		layer = "menu"
 	} else if buttons["rb"] {
 		layer = "rb"
@@ -155,7 +162,6 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 			}
 		}
 	}
-	canMap := active && settings.MappingEnabled && !pauseChord
 	desired := make(map[string]bool)
 	if !canMap {
 		e.pulses = make(map[string]time.Time)
@@ -183,9 +189,11 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				}
 			}
 		}
-		x, y := finiteAxis(pad.Axes[0]), finiteAxis(pad.Axes[1])
-		for _, key := range OctantKeys(x, y, settings.LeftDeadzone) {
-			desired[key] = true
+		if !nav.Cursor {
+			x, y := finiteAxis(pad.Axes[0]), finiteAxis(pad.Axes[1])
+			for _, key := range OctantKeys(x, y, settings.LeftDeadzone) {
+				desired[key] = true
+			}
 		}
 
 		holdSlow := false
@@ -225,7 +233,15 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				e.applyAction(button, action, down, wasDown, pressed, now, desired)
 			}
 		}
-		output.MouseX, output.MouseY = e.mouseDelta(pad.Axes[2], pad.Axes[3], settings, e.menuMode || e.slowMode || holdSlow, now)
+		mouseX, mouseY := pad.Axes[2], pad.Axes[3]
+		if nav.UseRightY {
+			mouseY = 0
+			e.fractionY, e.smoothY = 0, 0
+		}
+		if nav.Move != nil || nav.Click {
+			mouseX, mouseY = 0, 0
+		}
+		output.MouseX, output.MouseY = e.mouseDelta(mouseX, mouseY, settings, cursorMode || e.slowMode || holdSlow, now)
 		for key, until := range e.pulses {
 			if now.Before(until) {
 				desired[key] = true
@@ -236,7 +252,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	}
 
 	output.Events, output.Pressed, output.Released = e.diff(desired)
-	output.Layer, output.CursorMode = layer, e.menuMode
+	output.Layer, output.CursorMode = layer, cursorMode
 	e.previousLayer = layer
 	e.previousButtons = buttons
 	for _, button := range physicalButtons {
@@ -380,6 +396,9 @@ func (e *Engine) mouseDelta(x, y float64, settings model.Settings, slow bool, no
 }
 
 func (e *Engine) Release() Output {
+	if e.nav != nil {
+		e.nav.Reset()
+	}
 	output := Output{Layer: e.previousLayer, CursorMode: e.menuMode}
 	for action := range e.heldActions {
 		output.Events = append(output.Events, input.ActionEvent{Action: action, Down: false})

@@ -48,6 +48,22 @@ func (s *fakeSink) SendWheel(delta int) error {
 	return nil
 }
 
+func TestTapRetriesReleaseWithoutReplayingPress(t *testing.T) {
+	press := actionAttempt{action: "MOUSE_LEFT", down: true}
+	release := actionAttempt{action: "MOUSE_LEFT", down: false}
+	sink := &fakeSink{fail: map[actionAttempt]int{release: 1}}
+	dispatcher := NewDispatcher(sink)
+	if err := dispatcher.Tap("MOUSE_LEFT"); err == nil {
+		t.Fatal("expected release failure")
+	}
+	if err := dispatcher.Flush(); err != nil {
+		t.Fatalf("flush failed to release tap: %v", err)
+	}
+	if !reflect.DeepEqual(sink.actions, []actionAttempt{press, release, release}) || len(dispatcher.Held()) != 0 {
+		t.Fatalf("unexpected attempts or held action: %v, %v", sink.actions, dispatcher.Held())
+	}
+}
+
 func TestFailedMotionAndWheelAreDropped(t *testing.T) {
 	sink := &fakeSink{failMoves: 1, failWheel: 1}
 	dispatcher := NewDispatcher(sink)

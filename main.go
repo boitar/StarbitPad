@@ -24,6 +24,7 @@ import (
 	"example.com/petit-planet-suite/internal/mapper"
 	"example.com/petit-planet-suite/internal/model"
 	"example.com/petit-planet-suite/internal/switchusb"
+	"example.com/petit-planet-suite/internal/uinav"
 	"github.com/egoist/mygo"
 )
 
@@ -42,6 +43,7 @@ type Controller struct {
 	switchUSB        *switchusb.Backend
 	ble              *ble.Controller
 	engine           *mapper.Engine
+	navProfiles      uinav.Profiles
 	main, hud        *mygo.Window
 	tray             *mygo.Tray
 	configPath       string
@@ -294,6 +296,7 @@ func (c *Controller) run() {
 		if deviceChanged {
 			c.releaseLocked()
 			c.engine = mapper.NewEngine()
+			c.engine.SetNavigator(uinav.NewNavigator(c.navProfiles, uinav.NewDesktop()))
 			previousDevice = pad.ID
 		}
 		overlayDown := input.IsDown(overlayVK(settings.ToggleOverlayKey))
@@ -366,7 +369,11 @@ func chooseDevice(selected string, devices []model.Device) string {
 }
 
 func (c *Controller) applyOutput(out mapper.Output) {
-	c.setError(input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}))
+	if err := input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}); err != nil {
+		c.setError(err)
+		return
+	}
+	c.setError(uinav.ApplyIntent(out.Navigation, input.DefaultDispatcher().Tap, input.SendWheel))
 }
 
 func (c *Controller) uiLoop() {
@@ -507,6 +514,11 @@ func startApplication(diagnosePath string, noElevate bool) error {
 			return
 		}
 		c.configPath = filepath.Join(filepath.Dir(exe), "config.json")
+		profiles, err := uinav.LoadProfiles(exe)
+		c.navProfiles = profiles
+		if err != nil {
+			c.setError(fmt.Errorf("读取菜单导航配置失败：%w", err))
+		}
 		settings, err := config.Load(c.configPath)
 		if err != nil {
 			c.setError(fmt.Errorf("读取配置失败，使用默认配置：%w", err))
@@ -623,6 +635,7 @@ func runDiagnostic(path string, backend *gamepad.Backend, wireless *ble.Controll
 func main() {
 	diagnose := flag.String("diagnose", "", "输出只读设备诊断 JSON")
 	noElevate := flag.Bool("no-elevate", false, "以普通权限运行")
+	probeGDI := flag.Bool("probe-gdi", false, "输出一秒只读 Win32 GDI 取色诊断")
 	flag.Parse()
 	diagnosticRequested := false
 	flag.Visit(func(option *flag.Flag) { diagnosticRequested = diagnosticRequested || option.Name == "diagnose" })
@@ -633,6 +646,17 @@ func main() {
 	if len(flag.Args()) != 0 {
 		fmt.Fprintln(os.Stderr, "未知参数：", strings.Join(flag.Args(), " "))
 		os.Exit(2)
+	}
+	if *probeGDI {
+		if diagnosticRequested {
+			fmt.Fprintln(os.Stderr, "--probe-gdi 与 --diagnose 请分开运行")
+			os.Exit(2)
+		}
+		if err := uinav.Probe(os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := startApplication(*diagnose, *noElevate); err != nil {
 		log.Print(err)

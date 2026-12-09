@@ -1,0 +1,146 @@
+{
+  "profiles": [
+    {
+      "id": "settings",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"top-left","dx":77,"dy":216},"color":{"rgb":[238,236,213],"tolerance":24}},
+        {"point":{"at":"top-right","dx":-77,"dy":216},"color":{"rgb":[238,236,213],"tolerance":24}},
+        {"point":{"at":"top-center","dx":-205,"dy":67},"color":{"brightness":{"min":15,"max":105}}},
+        {"point":{"at":"top-center","dx":205,"dy":67},"color":{"brightness":{"min":15,"max":105}}},
+        {"point":{"at":"top-center","dx":0,"dy":32},"color":{"brightness":{"min":15,"max":105}}},
+        {"point":{"at":"top-center","dx":0,"dy":102},"color":{"brightness":{"min":15,"max":105}}}
+      ],
+      "wrapTabs": true,
+      "tabs": [
+        {"id":"controls","point":{"at":"top-center","dx":-167,"dy":67},"highlight":{"point":{"at":"top-center","dx":-167,"dy":67},"color":{"rgb":[250,215,99],"tolerance":34,"hue":{"min":32,"max":69}}}},
+        {"id":"graphics","point":{"at":"top-center","dx":-84,"dy":67},"highlight":{"point":{"at":"top-center","dx":-84,"dy":67},"color":{"rgb":[250,215,99],"tolerance":34,"hue":{"min":32,"max":69}}}},
+        {"id":"audio","point":{"at":"top-center","dx":0,"dy":67},"highlight":{"point":{"at":"top-center","dx":0,"dy":67},"color":{"rgb":[250,215,99],"tolerance":34,"hue":{"min":32,"max":69}}}},
+        {"id":"chat","point":{"at":"top-center","dx":83,"dy":67},"highlight":{"point":{"at":"top-center","dx":83,"dy":67},"color":{"rgb":[250,215,99],"tolerance":34,"hue":{"min":32,"max":69}}}},
+        {"id":"account","point":{"at":"top-center","dx":166,"dy":67},"highlight":{"point":{"at":"top-center","dx":166,"dy":67},"color":{"rgb":[250,215,99],"tolerance":34,"hue":{"min":32,"max":69}}}}
+      ],
+      "nodes": [
+        {"id":"controls","point":{"at":"top-center","dx":-167,"dy":67}},
+        {"id":"graphics","point":{"at":"top-center","dx":-84,"dy":67}},
+        {"id":"audio","point":{"at":"top-center","dx":0,"dy":67}},
+        {"id":"chat","point":{"at":"top-center","dx":83,"dy":67}},
+        {"id":"account","point":{"at":"top-center","dx":166,"dy":67}},
+        {"id":"close","point":{"at":"top-right","dx":-86,"dy":67}}
+      ],
+      "nodeAxis": "left"
+    },
+    {
+      "id": "top_right_bar",
+      "calibrated": true,
+      "manual": true,
+      "nodeAxis": "left",
+      "nodes": [
+        {"id":"events","point":{"at":"top-right","dx":-614,"dy":56}},
+        {"id":"star-voyage","point":{"at":"top-right","dx":-505,"dy":56}},
+        {"id":"star-bay","point":{"at":"top-right","dx":-397,"dy":56}},
+        {"id":"footprints","point":{"at":"top-right","dx":-288,"dy":56}},
+        {"id":"planet-building","point":{"at":"top-right","dx":-182,"dy":56}},
+        {"id":"bag","point":{"at":"top-right","dx":-77,"dy":56}}
+      ]
+    },
+    {
+      "id": "phone",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"top-left","dx":450,"dy":140},"color":{"rgb":[236,234,213],"tolerance":24}},
+        {"point":{"at":"top-left","dx":200,"dy":922},"color":{"rgb":[65,64,60],"tolerance":18}},
+        {"point":{"at":"top-left","dx":700,"dy":922},"color":{"rgb":[65,64,60],"tolerance":18}},
+        {"point":{"at":"top-left","dx":450,"dy":956},"color":{"rgb":[65,64,60],"tolerance":18}}
+      ],
+      "nodes": [
+        {"id":"shop","point":{"at":"top-left","dx":242,"dy":322}},
+        {"id":"star-voyage","point":{"at":"top-left","dx":381,"dy":322}},
+        {"id":"events","point":{"at":"top-left","dx":520,"dy":322}},
+        {"id":"footprints","point":{"at":"top-left","dx":659,"dy":322}},
+        {"id":"collection","point":{"at":"top-left","dx":242,"dy":486}},
+        {"id":"wardrobe","point":{"at":"top-left","dx":381,"dy":486}},
+        {"id":"friends","point":{"at":"top-left","dx":520,"dy":486}},
+        {"id":"star-bay","point":{"at":"top-left","dx":659,"dy":486}},
+        {"id":"farm","point":{"at":"top-left","dx":242,"dy":650},"neighbors":{"down":"settings"}},
+        {"id":"orders","point":{"at":"top-left","dx":381,"dy":650},"neighbors":{"down":"announcements"}},
+        {"id":"notes","point":{"at":"top-left","dx":520,"dy":650},"neighbors":{"down":"mail"}},
+        {"id":"street","point":{"at":"top-left","dx":659,"dy":650},"neighbors":{"down":"exit"}},
+        {"id":"settings","point":{"at":"top-left","dx":242,"dy":922},"neighbors":{"up":"farm"}},
+        {"id":"announcements","point":{"at":"top-left","dx":346,"dy":922},"neighbors":{"up":"orders"}},
+        {"id":"support","point":{"at":"top-left","dx":450,"dy":922},"neighbors":{"up":"orders"}},
+        {"id":"mail","point":{"at":"top-left","dx":554,"dy":922},"neighbors":{"up":"notes"}},
+        {"id":"exit","point":{"at":"top-left","dx":658,"dy":922},"neighbors":{"up":"street"}}
+      ],
+      "scrollTarget": {"at":"top-left","dx":450,"dy":520}
+    },
+    {
+      "id": "events",
+      "calibrated": true,
+      "requireActiveTab": true,
+      "fingerprint": [
+        {"point":{"at":"top-left","dx":60,"dy":56},"color":{"rgb":[253,219,86],"tolerance":29}}
+      ],
+      "tabs": [
+        {"id":"featured","point":{"at":"top-left","dx":104,"dy":156},"highlight":{"point":{"at":"top-left","dx":72,"dy":156},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[65,64,59],"tolerance":22}},
+        {"id":"planet","point":{"at":"top-left","dx":220,"dy":156},"highlight":{"point":{"at":"top-left","dx":256,"dy":156},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[65,64,59],"tolerance":22}}
+      ],
+      "nodeAxis": "up",
+      "clickOnMove": true,
+      "nodes": [
+        {"id":"event-1","point":{"at":"top-left","dx":215,"dy":247},"highlight":{"point":{"at":"top-left","dx":80,"dy":247},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[54,46,43],"tolerance":22}},
+        {"id":"event-2","point":{"at":"top-left","dx":215,"dy":343},"highlight":{"point":{"at":"top-left","dx":80,"dy":343},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[54,46,43],"tolerance":22}},
+        {"id":"event-3","point":{"at":"top-left","dx":215,"dy":443},"highlight":{"point":{"at":"top-left","dx":80,"dy":443},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[54,46,43],"tolerance":22}},
+        {"id":"event-4","point":{"at":"top-left","dx":215,"dy":535},"highlight":{"point":{"at":"top-left","dx":80,"dy":535},"color":{"rgb":[255,216,85],"tolerance":30}},"inactive":{"rgb":[54,46,43],"tolerance":22}}
+      ]
+    },
+    {
+      "id": "shop",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"top-left","dx":340,"dy":55},"color":{"rgb":[229,226,211],"tolerance":24}},
+        {"point":{"at":"top-center","dx":290,"dy":55},"color":{"rgb":[230,228,207],"tolerance":24}},
+        {"point":{"at":"bottom-left","dx":200,"dy":-35},"color":{"rgb":[237,235,214],"tolerance":24}},
+        {"point":{"at":"top-center","dx":-163,"dy":60},"color":{"rgb":[65,64,59],"tolerance":18}},
+        {"point":{"at":"top-center","dx":162,"dy":60},"color":{"rgb":[65,64,59],"tolerance":18}}
+      ],
+      "tabs": [
+        {"id":"shop-1","point":{"at":"top-center","dx":-126,"dy":60},"highlight":{"point":{"at":"top-center","dx":-126,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
+        {"id":"shop-2","point":{"at":"top-center","dx":-42,"dy":60},"highlight":{"point":{"at":"top-center","dx":-42,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
+        {"id":"shop-3","point":{"at":"top-center","dx":42,"dy":60},"highlight":{"point":{"at":"top-center","dx":42,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
+        {"id":"shop-4","point":{"at":"top-center","dx":126,"dy":60},"highlight":{"point":{"at":"top-center","dx":126,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}}
+      ],
+      "scrollTarget": {"at":"center","dx":0,"dy":60},
+      "scrollWithRight": true
+    },
+    {
+      "id": "footprints",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"top-right","dx":-420,"dy":300},"color":{"rgb":[132,178,175],"tolerance":24}},
+        {"point":{"at":"top-right","dx":-420,"dy":700},"color":{"rgb":[132,178,175],"tolerance":24}},
+        {"point":{"at":"top-left","dx":20,"dy":450},"color":{"rgb":[68,92,92],"tolerance":20}}
+      ],
+      "tabs": [
+        {"id":"permanent","point":{"at":"top-left","dx":200,"dy":62},"highlight":{"point":{"at":"top-left","dx":110,"dy":62},"color":{"rgb":[244,200,93],"tolerance":30}},"inactive":{"rgb":[68,92,92],"tolerance":24}},
+        {"id":"daily","point":{"at":"top-left","dx":495,"dy":62},"highlight":{"point":{"at":"top-left","dx":410,"dy":62},"color":{"rgb":[244,200,93],"tolerance":30}},"inactive":{"rgb":[68,92,92],"tolerance":24}}
+      ],
+      "nodeAxis": "up",
+      "clickOnMove": true,
+      "nodes": [
+        {"id":"category-top","point":{"at":"top-left","dx":118,"dy":160}},
+        {"id":"category-01","point":{"at":"top-left","dx":98,"dy":265}},
+        {"id":"category-02","point":{"at":"top-left","dx":98,"dy":345}},
+        {"id":"category-03","point":{"at":"top-left","dx":98,"dy":425}},
+        {"id":"category-04","point":{"at":"top-left","dx":98,"dy":505}},
+        {"id":"category-06","point":{"at":"top-left","dx":118,"dy":600}},
+        {"id":"category-07","point":{"at":"top-left","dx":118,"dy":700}},
+        {"id":"category-08","point":{"at":"top-left","dx":118,"dy":800}},
+        {"id":"category-09","point":{"at":"top-left","dx":118,"dy":900}},
+        {"id":"category-10","point":{"at":"top-left","dx":118,"dy":1005}}
+      ],
+      "scrollTarget": {"at":"center","dx":100,"dy":0},
+      "scrollRedirectX": 280,
+      "scrollWithRight": true
+    }
+  ]
+}
