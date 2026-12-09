@@ -271,10 +271,11 @@ function actionFor(layer: LayerId, button: ButtonId) {
 }
 
 function actionName(key: string): string {
+  if (!key) return "未设置";
   const match = quickActions.find(([candidate]) => candidate === key);
   if (match) return match[1];
   if (key.startsWith("MOUSE_")) return `鼠标 ${key.slice(6)}`;
-  return key || "未设置";
+  return key;
 }
 
 function renderPin(id: PinId, ecosystem: string, selected = mappingLayer): string {
@@ -282,7 +283,7 @@ function renderPin(id: PinId, ecosystem: string, selected = mappingLayer): strin
     const name = id === "ls" ? "左摇杆" : "右摇杆";
     return `<button type="button" class="pin-item axis-pin" data-id="${id}" aria-label="${name}，打开视角参数"><span class="cap-3d">${id.toUpperCase()}</span><span class="pin-label"><span class="pin-key">视角</span><span class="pin-act">设置参数</span></span></button>`;
   }
-  const action = runtimeConnected ? actionFor(selected, id) : { key: "", mode: "hold" };
+  const action = actionFor(selected, id);
   const active = runtimeConnected && state.connected && (id === "lt" ? (state.gamepad.triggers[0] ?? 0) > state.settings.triggerThreshold
     : id === "rt" ? (state.gamepad.triggers[1] ?? 0) > state.settings.triggerThreshold
       : !!state.gamepad.buttons[id]);
