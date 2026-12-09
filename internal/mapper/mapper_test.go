@@ -141,6 +141,7 @@ func TestZeroTriggerThresholdDoesNotActivateIdleTriggers(t *testing.T) {
 func TestKeyboardChordAndCursorHoldAlt(t *testing.T) {
 	settings := config.Defaults()
 	settings.Layers["base"]["south"] = model.Action{Key: "CTRL+LSHIFT+A", Mode: "hold"}
+	settings.Layers["base"]["r3"] = model.Action{Key: config.ActionHoldAltCursor, Mode: "hold"}
 	engine := NewEngine()
 	got := engine.Step(model.GamepadState{Buttons: map[string]bool{"south": true, "r3": true}}, settings, true, time.Unix(350, 0))
 	for _, action := range []string{"A", "CTRL", "LSHIFT", "LALT"} {
@@ -156,6 +157,133 @@ func TestKeyboardChordAndCursorHoldAlt(t *testing.T) {
 		if !slices.Contains(released.Released, action) {
 			t.Errorf("expected release of %s; output=%+v", action, released)
 		}
+	}
+}
+
+func TestToolRingHoldsTabAndIgnoresAutomaticCursorSlowdown(t *testing.T) {
+	settings := config.Defaults()
+	settings.AutoCursor = true
+	start := time.Unix(900, 0)
+	pad := model.GamepadState{CursorVisible: true, Axes: [4]float64{0, 0, 1, 0}, Buttons: map[string]bool{"lb": true}}
+	engine := NewEngine()
+	first := engine.Step(pad, settings, true, start)
+	if !slices.Contains(first.Pressed, "TAB") || first.CursorMode || first.Layer != "base" || !first.ToolRing {
+		t.Fatalf("tool ring was taken over by cursor detection: %+v", first)
+	}
+	for frame := 1; frame <= 100; frame++ {
+		got := engine.Step(pad, settings, true, start.Add(time.Duration(frame*4)*time.Millisecond))
+		if slices.Contains(got.Pressed, "TAB") {
+			t.Fatalf("Tab was pressed again while LB remained held at frame %d", frame)
+		}
+		if slices.Contains(got.Released, "TAB") {
+			t.Fatalf("Tab released while LB remained held at frame %d: %+v", frame, got)
+		}
+		if got.CursorMode || got.Layer != "base" {
+			t.Fatalf("cursor mode took over the tool ring: %+v", got)
+		}
+	}
+	pad.Buttons = map[string]bool{}
+	released := engine.Step(pad, settings, true, start.Add(404*time.Millisecond))
+	if !slices.Contains(released.Released, "TAB") {
+		t.Fatalf("Tab remained held after LB release: %+v", released)
+	}
+
+	baselinePad := pad
+	baselinePad.Buttons = map[string]bool{"lb": true}
+	baselinePad.CursorVisible = false
+	visiblePad := baselinePad
+	visiblePad.CursorVisible = true
+	baselineEngine, visibleEngine := NewEngine(), NewEngine()
+	var baselineX, visibleX int
+	for frame := 0; frame < 100; frame++ {
+		at := start.Add(time.Duration(frame*4) * time.Millisecond)
+		baselineX += baselineEngine.Step(baselinePad, settings, true, at).MouseX
+		visibleX += visibleEngine.Step(visiblePad, settings, true, at).MouseX
+	}
+	if visibleX != baselineX || visibleX < 100 {
+		t.Fatalf("visible system cursor changed tool-ring speed: visible=%d baseline=%d", visibleX, baselineX)
+	}
+}
+
+func TestRemappedToolRingOnTriggerWinsOverMenu(t *testing.T) {
+	settings := config.Defaults()
+	settings.Layers["base"]["lt"] = model.Action{Key: "TAB", Mode: "hold"}
+	pad := model.GamepadState{CursorVisible: true, Triggers: [2]float64{1, 0}}
+	engine := NewEngine()
+	start := time.Unix(901, 0)
+	got := engine.Step(pad, settings, true, start)
+	if !got.ToolRing || got.CursorMode || !slices.Contains(got.Pressed, "TAB") {
+		t.Fatalf("remapped tool ring did not suppress cursor detection: %+v", got)
+	}
+	pad.Buttons = map[string]bool{"south": true}
+	got = engine.Step(pad, settings, true, start.Add(4*time.Millisecond))
+	if !slices.Contains(got.Pressed, "SPACE") {
+		t.Fatalf("A did not keep its base binding during the tool ring: %+v", got)
+	}
+}
+
+func TestBaseAndCursorFaceButtonsFollowPresetBindings(t *testing.T) {
+	for _, id := range []string{"standard", "nintendo", "playstation"} {
+		settings := config.Preset(id)
+		for _, layer := range []string{"base", "rb", "menu"} {
+			for _, button := range []string{"south", "east", "west", "north", "l3", "lt", "rt"} {
+				action := config.Binding(settings, layer, button)
+				engine := NewEngine()
+				pad := model.GamepadState{CursorVisible: layer == "menu", Buttons: map[string]bool{}}
+				start := time.Unix(902, 0)
+				if layer == "rb" {
+					pad.Buttons["rb"] = true
+				}
+				engine.Step(pad, settings, true, start)
+				pad.Buttons[button] = true
+				got := engine.Step(pad, settings, true, start.Add(4*time.Millisecond))
+				if got.Layer != layer {
+					t.Fatalf("%s/%s/%s selected %s", id, layer, button, got.Layer)
+				}
+				event := input.ActionEvent{Action: action.Key, Down: true}
+				if action.Key == "" && len(got.Events) != 0 || action.Key != "" && !slices.Contains(got.Events, event) {
+					t.Errorf("%s/%s/%s displays %q for %q but emitted %+v", id, layer, button, config.BindingLabel(action, layer, button), action.Key, got.Events)
+				}
+			}
+		}
+	}
+}
+
+func TestRBTapAndCursorChordDoNotShareOutputs(t *testing.T) {
+	settings := config.Defaults()
+	start := time.Unix(903, 0)
+	for _, chord := range []bool{false, true} {
+		engine := NewEngine()
+		pad := model.GamepadState{Buttons: map[string]bool{"rb": true, "r3": chord}}
+		down := engine.Step(pad, settings, true, start)
+		if down.ToggleCursor != chord || slices.Contains(down.Pressed, "Q") {
+			t.Fatalf("unexpected RB press: %+v", down)
+		}
+		pad.Buttons = nil
+		up := engine.Step(pad, settings, true, start.Add(100*time.Millisecond))
+		if slices.Contains(up.Pressed, "Q") == chord {
+			t.Fatalf("unexpected RB release for chord=%v: %+v", chord, up)
+		}
+	}
+}
+
+func TestCursorModeKeepsAxesEqualAndUsesLightCurve(t *testing.T) {
+	settings := config.Defaults()
+	settings.CursorSpeed = 6000
+	settings.ResponseCurve = 2.5
+	settings.VerticalScale = .5
+	start := time.Unix(950, 0)
+	var sumX, sumY int
+	xEngine, yEngine := NewEngine(), NewEngine()
+	for frame := 0; frame < 100; frame++ {
+		at := start.Add(time.Duration(frame*4) * time.Millisecond)
+		dx, _ := xEngine.mouseDelta(.5, 0, settings, true, at)
+		_, dy := yEngine.mouseDelta(0, .5, settings, true, at)
+		sumX += dx
+		sumY += dy
+	}
+	if sumX != -sumY || sumX < 100 {
+		t.Fatalf("2D cursor axes were unequal or too slow: X=%d Y=%d", sumX, sumY)
 	}
 }
 

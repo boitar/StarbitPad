@@ -95,7 +95,37 @@ func (c *Controller) updateSettings(update func(*model.Settings), release bool) 
 }
 
 func (c *Controller) SetSettings(s model.Settings) error {
-	return c.updateSettings(func(dst *model.Settings) { *dst = copySettings(s) }, true)
+	next, err := config.SyncControls(s)
+	if err != nil {
+		return err
+	}
+	return c.updateSettings(func(dst *model.Settings) { *dst = copySettings(next) }, true)
+}
+
+func (c *Controller) PreviewSettings(s model.Settings) error {
+	next, err := config.SyncControls(s)
+	if err != nil {
+		return err
+	}
+	c.engineMu.Lock()
+	defer c.engineMu.Unlock()
+	c.mu.Lock()
+	c.settings.CameraMode, c.settings.CameraLevel, c.settings.CursorLevel = next.CameraMode, next.CameraLevel, next.CursorLevel
+	c.settings.CameraSensitivity, c.settings.ResponseCurve, c.settings.CursorSpeed = next.CameraSensitivity, next.ResponseCurve, next.CursorSpeed
+	c.settings.VerticalScale, c.settings.LeftDeadzone, c.settings.RightDeadzone = next.VerticalScale, next.LeftDeadzone, next.RightDeadzone
+	c.settings.TriggerThreshold, c.settings.OverlayOpacity = next.TriggerThreshold, next.OverlayOpacity
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *Controller) ApplyPreset(id string) error {
+	if _, ok := config.Catalog.Presets[id]; !ok {
+		return fmt.Errorf("未知映射预设 %q", id)
+	}
+	preset := config.Preset(id)
+	return c.updateSettings(func(s *model.Settings) {
+		s.Profile, s.SelectedEcosystem, s.Layers = preset.Profile, preset.SelectedEcosystem, preset.Layers
+	}, true)
 }
 func (c *Controller) SetLayerAction(layer, button, key, mode string) error {
 	return c.updateSettings(func(s *model.Settings) {
@@ -309,6 +339,7 @@ func (c *Controller) run() {
 				active = input.ForegroundIsGame()
 			}
 		}
+		pad.CursorVisible = active && settings.AutoCursor && input.CursorVisible()
 		out := c.engine.Step(pad, settings, active, now)
 		if keyboardPause || (out.TogglePause && !deviceChanged) {
 			paused = !paused
@@ -342,6 +373,7 @@ func (c *Controller) run() {
 		c.mu.Lock()
 		c.state.Gamepad, c.state.Connected, c.state.Devices = pad, connected, all
 		c.state.ActiveLayer, c.state.CursorMode = out.Layer, out.CursorMode
+		c.state.ToolRing = out.ToolRing
 		c.state.BLEStatus, c.state.BLEDevices = bleStatus, bleDevices
 		c.mu.Unlock()
 		if toggleOverlay || (out.ToggleOverlay && !deviceChanged) {

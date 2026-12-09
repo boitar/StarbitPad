@@ -7,6 +7,7 @@ import { bind, event } from "mygo-runtime";
 export interface Action {
   key: string;
   mode: string;
+  label?: string;
 }
 
 export interface BLEDevice {
@@ -22,6 +23,7 @@ export interface Device {
 }
 
 export interface GamepadState {
+  cursorVisible: boolean;
   id: string;
   name: string;
   ecosystem: string;
@@ -40,6 +42,11 @@ export interface Settings {
   verticalScale: number;
   responseCurve: number;
   cursorSpeed: number;
+  cameraMode: string;
+  cameraLevel: number;
+  cursorLevel: number;
+  autoCursorDetect: boolean;
+  autoReleaseAltOnClick: boolean;
   leftDeadzone: number;
   rightDeadzone: number;
   triggerThreshold: number;
@@ -63,6 +70,7 @@ export interface Snapshot {
   paused: boolean;
   activeLayer: string;
   cursorMode: boolean;
+  toolRing: boolean;
   sdlAvailable: boolean;
   sdlVersion: string;
   bleStatus: string;
@@ -73,11 +81,13 @@ export interface Snapshot {
 // ---- Services ----
 
 export const Controller = {
+  applyPreset: bind<[string], void>("Controller.ApplyPreset", (id: string) => [id]),
   connectBLE: bind<[string], void>("Controller.ConnectBLE", (address: string) => [address]),
   defaultSettings: bind<[], Settings>("Controller.DefaultSettings", () => []),
   disconnectBLE: bind<[], void>("Controller.DisconnectBLE", () => []),
   exportSettings: bind<[], string>("Controller.ExportSettings", () => []),
   importSettings: bind<[string], void>("Controller.ImportSettings", (data: string) => [data]),
+  previewSettings: bind<[Settings], void>("Controller.PreviewSettings", (s: Settings) => [s]),
   resetDefaults: bind<[], void>("Controller.ResetDefaults", () => []),
   setLayerAction: bind<[string, string, string, string], void>("Controller.SetLayerAction", (layer: string, button: string, key: string, mode: string) => [layer, button, key, mode]),
   setMappingEnabled: bind<[boolean], void>("Controller.SetMappingEnabled", (enabled: boolean) => [enabled]),

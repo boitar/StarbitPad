@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Tools = 'E:\gua\.tools',
+    [string]$Release,
     [switch]$Diagnose
 )
 
@@ -27,6 +28,14 @@ function Assert-NativeSuccess($Operation) {
     if ($LASTEXITCODE -ne 0) { throw "$Operation 失败，退出码 $LASTEXITCODE" }
 }
 
+function Assert-ReleaseChild($Path, $Root) {
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd([char[]]@('\','/')) + [IO.Path]::DirectorySeparatorChar
+    $targetPath = [IO.Path]::GetFullPath($Path)
+    if (-not $targetPath.StartsWith($rootPath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "发布临时路径超出 release 目录：$targetPath"
+    }
+}
+
 Push-Location -LiteralPath $project
 try {
     foreach ($variable in $buildVariables.GetEnumerator()) {
@@ -46,6 +55,8 @@ try {
     Assert-NativeSuccess '安装前端依赖'
     go test ./...
     Assert-NativeSuccess 'Go 单元测试'
+    bun run test:frontend
+    Assert-NativeSuccess '前端一致性测试'
     bun run typecheck
     Assert-NativeSuccess 'TypeScript 类型检查'
     go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.7 vet .
@@ -55,21 +66,37 @@ try {
 
     $exe = Join-Path $project 'build\windows-amd64\PetitPlanetSuite.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'MyGo 未生成 Windows amd64 程序' }
-    $release = Join-Path $project 'release'
+    if ([string]::IsNullOrWhiteSpace($Release)) { $release = Join-Path $project 'release' }
+    else { $release = [IO.Path]::GetFullPath($Release) }
+    New-Item -ItemType Directory -Force -Path $release | Out-Null
     $bundle = Join-Path $release '星布谷地手柄助手_v2'
-    $licenses = Join-Path $bundle 'licenses'
+    $zip = Join-Path $release '星布谷地手柄助手_v2_Win11.zip'
+    $tag = [Guid]::NewGuid().ToString('N')
+    $stagingBundle = "$bundle.stage-$tag"
+    $backupBundle = "$bundle.backup-$tag"
+    $tempZip = "$zip.tmp-$tag"
+    $backupZip = "$zip.backup-$tag"
+    Assert-ReleaseChild $stagingBundle $release
+    Assert-ReleaseChild $backupBundle $release
+    Assert-ReleaseChild $tempZip $release
+    Assert-ReleaseChild $backupZip $release
+    if (Test-Path -LiteralPath $bundle -PathType Container) {
+        New-Item -ItemType Directory -Path $stagingBundle | Out-Null
+        Copy-Item -Path (Join-Path $bundle '*') -Destination $stagingBundle -Recurse -Force
+    } else { New-Item -ItemType Directory -Path $stagingBundle | Out-Null }
+    $licenses = Join-Path $stagingBundle 'licenses'
     New-Item -ItemType Directory -Force -Path $licenses | Out-Null
-    $bundleExe = Join-Path $bundle '星布谷地手柄助手.exe'
+    $bundleExe = Join-Path $stagingBundle '星布谷地手柄助手.exe'
     Copy-Item -LiteralPath $exe -Destination $bundleExe -Force
-    Copy-VerifiedFile (Join-Path $Tools 'sdl3\SDL3.dll') (Join-Path $bundle 'SDL3.dll') '6CFFCF8ABEA2D0368AC7685E1E9BDF02A4F8D02BC33F623801F5898DE70C9AA1'
-    Copy-VerifiedFile (Join-Path $Tools 'libusb\MinGW64\dll\libusb-1.0.dll') (Join-Path $bundle 'libusb-1.0.dll') '5F9B026847DADFF2EE0891E1B6B607CD9A5E89EEF4FADEF17A25C72E781D5A3C'
-    Copy-Item -LiteralPath (Join-Path $project 'docs\使用说明.txt') -Destination $bundle -Force
+    Copy-VerifiedFile (Join-Path $Tools 'sdl3\SDL3.dll') (Join-Path $stagingBundle 'SDL3.dll') '6CFFCF8ABEA2D0368AC7685E1E9BDF02A4F8D02BC33F623801F5898DE70C9AA1'
+    Copy-VerifiedFile (Join-Path $Tools 'libusb\MinGW64\dll\libusb-1.0.dll') (Join-Path $stagingBundle 'libusb-1.0.dll') '5F9B026847DADFF2EE0891E1B6B607CD9A5E89EEF4FADEF17A25C72E781D5A3C'
+    Copy-Item -LiteralPath (Join-Path $project 'docs\使用说明.txt') -Destination $stagingBundle -Force
     foreach ($name in @('SDL3.txt','libusb.txt','libusb-source.txt','MyGo.txt')) {
         Copy-Item -LiteralPath (Join-Path $project "resources\licenses\$name") -Destination $licenses -Force
     }
     if ($Diagnose) {
         $report = Join-Path $release 'diagnose-win11.json'
-        $process = Start-Process -FilePath $bundleExe -WorkingDirectory $bundle -ArgumentList @('--diagnose',"`"$report`"") -WindowStyle Hidden -PassThru
+        $process = Start-Process -FilePath $bundleExe -WorkingDirectory $stagingBundle -ArgumentList @('--diagnose',"`"$report`"") -WindowStyle Hidden -PassThru
         if (-not $process.WaitForExit(20000)) { throw '只读诊断未在 20 秒内完成' }
         if ($process.ExitCode -ne 0) { throw "只读诊断失败：$($process.ExitCode)" }
         $diagnostic = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
@@ -78,10 +105,8 @@ try {
         }
         $diagnostic | Select-Object sdlVersion,libusbLoadable,sdlHidapiLibusbHint,status
     }
-    $zip = Join-Path $release '星布谷地手柄助手_v2_Win11.zip'
     $relativeFiles = @('星布谷地手柄助手.exe', 'SDL3.dll', 'libusb-1.0.dll', '使用说明.txt')
     $relativeFiles += @('SDL3.txt','libusb.txt','libusb-source.txt','MyGo.txt') | ForEach-Object { "licenses/$_" }
-    $tempZip = "$zip.tmp"
     $stream = [IO.File]::Create($tempZip)
     try {
         $archive = [IO.Compression.ZipArchive]::new(
@@ -89,7 +114,7 @@ try {
         )
         try {
             foreach ($relative in $relativeFiles) {
-                $source = Join-Path $bundle $relative
+                $source = Join-Path $stagingBundle $relative
                 $entry = "$(Split-Path -Leaf $bundle)/$relative"
                 $zipEntry = $archive.CreateEntry($entry, [IO.Compression.CompressionLevel]::Optimal)
                 $zipEntry.LastWriteTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
@@ -111,7 +136,33 @@ try {
     } finally {
         $stream.Dispose()
     }
-    Move-Item -LiteralPath $tempZip -Destination $zip -Force
+    $hadBundle = Test-Path -LiteralPath $bundle -PathType Container
+    $hadZip = Test-Path -LiteralPath $zip -PathType Leaf
+    $bundleInstalled = $false
+    $zipInstalled = $false
+    try {
+        if ($hadBundle) { Move-Item -LiteralPath $bundle -Destination $backupBundle }
+        if ($hadZip) { Move-Item -LiteralPath $zip -Destination $backupZip }
+        Move-Item -LiteralPath $stagingBundle -Destination $bundle
+        $bundleInstalled = $true
+        Move-Item -LiteralPath $tempZip -Destination $zip
+        $zipInstalled = $true
+    } catch {
+        if ($zipInstalled -and -not $hadZip -and (Test-Path -LiteralPath $zip)) { Remove-Item -LiteralPath $zip -Force }
+        if ($bundleInstalled -and -not $hadBundle -and (Test-Path -LiteralPath $bundle)) { Remove-Item -LiteralPath $bundle -Recurse -Force }
+        if ($hadZip -and (Test-Path -LiteralPath $backupZip)) {
+            if (Test-Path -LiteralPath $zip) { Move-Item -LiteralPath $zip -Destination $tempZip -Force }
+            Move-Item -LiteralPath $backupZip -Destination $zip
+        }
+        if ($hadBundle -and (Test-Path -LiteralPath $backupBundle)) {
+            if (Test-Path -LiteralPath $bundle) { Move-Item -LiteralPath $bundle -Destination $stagingBundle -Force }
+            Move-Item -LiteralPath $backupBundle -Destination $bundle
+        }
+        throw
+    }
+    if (Test-Path -LiteralPath $backupBundle) { Remove-Item -LiteralPath $backupBundle -Recurse -Force }
+    if (Test-Path -LiteralPath $backupZip) { Remove-Item -LiteralPath $backupZip -Force }
+    if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force }
     Get-FileHash -LiteralPath $zip -Algorithm SHA256
 } finally {
     Pop-Location

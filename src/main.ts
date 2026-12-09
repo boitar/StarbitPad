@@ -3,6 +3,7 @@ import { isMyGo } from "mygo-runtime";
 import prototypeHtml from "../design-ref/index.html?raw";
 import overrides from "./style.css?raw";
 import { renderV3Pad, v3Glyph, v3PinOrder } from "./v3-pad";
+import { catalog, defaultSettings, bindingFor, bindingLabel, actionLabel, presetLayers, controlValues } from "./semantics";
 
 type LayerId = "base" | "rb" | "menu";
 type ButtonId = "guide" | "touchpad" | "misc1" | "c" | "paddleLeft1" | "paddleRight1" | "paddleLeft2" | "paddleRight2" | "south" | "east" | "west" | "north" | "lb" | "rb" | "back" | "backLong" | "start" | "l3" | "r3" | "lt" | "rt" | "dpadUp" | "dpadDown" | "dpadLeft" | "dpadRight";
@@ -36,7 +37,7 @@ const modes: Array<{ id: string; name: string; note: string }> = [
   { id: "short", name: "轻触释放", note: "短按后松开触发" },
 ];
 const quickActions = [
-  ["SPACE", "空格"], ["ESC", "Esc"], ["TAB", "Tab"], ["ENTER", "Enter"], ["BACKSPACE", "退格"],
+  ["SPACE", "翻越"], ["ESC", "返回"], ["TAB", "工具环"], ["ENTER", "聊天打字"], ["BACKSPACE", "退格"],
   ["LSHIFT", "左 Shift"], ["RSHIFT", "右 Shift"], ["LALT", "左 Alt"], ["RALT", "右 Alt"],
   ["CTRL", "Ctrl"], ["LCTRL", "左 Ctrl"], ["RCTRL", "右 Ctrl"],
   ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(key => [key, key] as const),
@@ -47,60 +48,14 @@ const quickActions = [
   ["INSERT", "Insert"], ["DELETE", "Delete"], ["CAPSLOCK", "Caps Lock"], ["NUMLOCK", "Num Lock"], ["PRINTSCREEN", "Print Screen"],
   ["MOUSE_LEFT", "鼠标左键"], ["MOUSE_RIGHT", "鼠标右键"], ["MOUSE_MIDDLE", "鼠标中键"], ["MOUSE_X1", "鼠标侧键 1"], ["MOUSE_X2", "鼠标侧键 2"],
   ["WHEEL_UP", "滚轮上"], ["WHEEL_DOWN", "滚轮下"],
-  ["CURSOR_SLOW_TOGGLE", "切换慢速光标"], ["CURSOR_HOLD_SLOW", "按住显示光标并降速"], ["", "清除映射"],
+  ["toggle_alt_cursor", "光标"], ["hold_alt_cursor", "按住光标"], ["CURSOR_SLOW_TOGGLE", "切换光标速度"], ["CURSOR_HOLD_SLOW", "按住光标"], ["", "清除映射"],
 ] as const;
-const emptyGamepad = { id: "", name: "", ecosystem: "", axes: [0, 0, 0, 0], triggers: [0, 0], buttons: {} };
-const defaults: Settings = {
-  schemaVersion: 2,
-  profile: "标准映射",
-  selectedDevice: "",
-  selectedEcosystem: "",
-  layers: {
-    base: {
-      south: { key: "SPACE", mode: "hold" }, east: { key: "ESC", mode: "tap" },
-      west: { key: "F", mode: "hold" }, north: { key: "E", mode: "tap" },
-      lb: { key: "TAB", mode: "hold" }, rb: { key: "Q", mode: "tap" },
-      back: { key: "J", mode: "short" }, backLong: { key: "V", mode: "tap" }, start: { key: "ESC", mode: "tap" },
-      l3: { key: "LSHIFT", mode: "hold" }, r3: { key: "CURSOR_HOLD_SLOW", mode: "hold" },
-      dpadUp: { key: "M", mode: "hold" }, dpadDown: { key: "Z", mode: "hold" },
-      dpadLeft: { key: "WHEEL_UP", mode: "tap" }, dpadRight: { key: "WHEEL_DOWN", mode: "tap" },
-      lt: { key: "MOUSE_RIGHT", mode: "hold" }, rt: { key: "MOUSE_LEFT", mode: "hold" },
-    },
-    rb: {
-      south: { key: "N", mode: "hold" }, east: { key: "K", mode: "hold" },
-      west: { key: "T", mode: "hold" }, north: { key: "R", mode: "hold" },
-      lb: { key: "C", mode: "hold" }, dpadUp: { key: "L", mode: "hold" },
-      dpadDown: { key: "X", mode: "hold" }, dpadLeft: { key: "F2", mode: "hold" },
-      dpadRight: { key: "F3", mode: "hold" }, start: { key: "P", mode: "tap" },
-      back: { key: "Y", mode: "tap" },
-    },
-    menu: {
-      dpadUp: { key: "W", mode: "hold" }, dpadDown: { key: "S", mode: "hold" },
-      dpadLeft: { key: "A", mode: "hold" }, dpadRight: { key: "D", mode: "hold" },
-      south: { key: "MOUSE_LEFT", mode: "hold" }, east: { key: "ESC", mode: "tap" },
-    },
-  },
-  cameraSensitivity: 3500,
-  verticalScale: 0.8,
-  responseCurve: 1.4,
-  cursorSpeed: 900,
-  leftDeadzone: 0.22,
-  rightDeadzone: 0.14,
-  triggerThreshold: 45 / 255,
-  invertY: false,
-  vibration: false,
-  globalTest: false,
-  mappingEnabled: true,
-  toggleOverlayKey: "F9",
-  overlayEnabled: false,
-  overlayPosition: "top-right",
-  overlayOpacity: 0.76,
-  overlayCompact: true,
-};
+const emptyGamepad = { cursorVisible: false, id: "", name: "", ecosystem: "", axes: [0, 0, 0, 0], triggers: [0, 0], buttons: {} };
+const defaults = defaultSettings;
 
 let state: Snapshot = {
   settings: structuredClone(defaults), devices: [], gamepad: emptyGamepad, connected: false,
-  overlayEnabled: false, paused: false, activeLayer: "base", cursorMode: false,
+  overlayEnabled: false, paused: false, activeLayer: "base", cursorMode: false, toolRing: false,
   sdlAvailable: false, sdlVersion: "", bleStatus: "", bleDevices: [], lastError: "",
 };
 let runtimeConnected = false;
@@ -118,7 +73,12 @@ let recordingOverlayHotkey = false;
 let pressedMouseRecordedAt = 0;
 let toastTimer = 0;
 let renderStamp = "";
-let rangeDraft: { key: keyof Settings; value: number } | null = null;
+let rangeDraft: Partial<Settings> | null = null;
+let pendingRange: Partial<Settings> | null = null;
+let savingRange = false;
+let rangePreviewTimer = 0;
+let rangePreviewAt = 0;
+let rangePreview = Promise.resolve(true);
 let deviceMenuStamp = "";
 let bleRenderStamp = "";
 let hudRenderStamp = "";
@@ -148,8 +108,8 @@ function mountPrototype() {
   root.innerHTML = documentTemplate.body.innerHTML;
   document.querySelectorAll("#devicePopover [data-dev], #nsCapSwitchRow").forEach(node => node.remove());
   const presetMenu = get<HTMLElement>("#presetPopover");
-  if (presetMenu) presetMenu.innerHTML = Object.entries(ecosystemNames).map(([key, title]) =>
-    `<button type="button" class="menu-item" data-preset="${key}">${title}</button>`).join("");
+  if (presetMenu) presetMenu.innerHTML = Object.entries(catalog.presets).map(([key, preset]) =>
+    `<button type="button" class="menu-item" data-preset="${key}">${preset.name}</button>`).join("");
   const extra = get<HTMLButtonElement>("#btnToggleBackPaddles");
   if (extra) { extra.title = "显示附加按键"; extra.querySelector("span")!.textContent = "附加按键"; }
   const currentDeviceLabel = root.querySelector<HTMLElement>("#currentDeviceLabel");
@@ -194,14 +154,14 @@ function mountPrototype() {
     });
   }
 
-  const sliders = root.querySelector<HTMLElement>(".sliders-col");
-  if (sliders && !root.querySelector("#rngLeftDeadzone")) {
-    const row = document.createElement("div");
-    row.className = "slim-slider";
-    row.innerHTML = `<div class="slim-row"><span class="slim-title">左摇杆死区</span><span class="slim-val num" id="lblLeftDeadzone"></span></div><input type="range" id="rngLeftDeadzone" min="5" max="35" step="1" aria-label="左摇杆死区" />`;
-    const right = root.querySelector("#rngDeadzone")?.closest(".slim-slider");
-    if (right) right.insertAdjacentElement("afterend", row);
-  }
+  const view = get<HTMLElement>("#screen-view");
+  if (view) view.innerHTML = renderViewSettings();
+}
+
+function renderViewSettings(): string {
+  const slider = (title: string, id: string, label: string, min: number, max: number, step = 1) => `<div class="slim-slider"><div class="slim-row"><label class="slim-title" for="${id}">${title}</label><span class="slim-val num" id="${label}"></span></div><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" aria-label="${title}"/><div class="level-ends"><span>${min}</span><span>${max}</span></div></div>`;
+  const toggle = (title: string, id: string) => `<div class="switch-line"><span>${title}</span><button type="button" class="apple-switch" id="${id}" role="switch" aria-checked="false" aria-label="${title}"></button></div>`;
+  return `<div class="view-settings"><div class="view-heading"><h2>调到顺手，就去玩吧</h2><p>镜头与菜单光标，可以分别调节。</p></div><div class="view-card"><div class="slim-title">视角手感</div><div class="feel-segments" role="group" aria-label="视角手感">${["classic", "linear", "precise"].map(id => { const mode = catalog.cameraModes[id as keyof typeof catalog.cameraModes]; return `<button type="button" data-camera-mode="${id}" aria-pressed="false"><b>${mode.name}</b><small>${mode.note}</small></button>`; }).join("")}</div>${slider("镜头灵敏度", "rngSens", "lblSens", 1, 10)}${slider("菜单光标速度", "rngCursor", "lblCursor", 1, 10)}${toggle("自动感知光标", "swAutoCursor")}${toggle("反转上下视角", "swInvertY")}<details class="advanced-options"><summary>高级选项</summary>${slider("垂直视角比例", "rngYRatio", "lblYRatio", .5, 1.2, .05)}${slider("左摇杆防漂移", "rngLeftDeadzone", "lblLeftDeadzone", 0, 80)}${slider("右摇杆防漂移", "rngDeadzone", "lblDeadzone", 0, 80)}${slider("扳机灵敏度", "rngTrig", "lblTrig", 0, 100)}${toggle("点击后自动松开 Alt", "swReleaseAlt")}${toggle("震动反馈", "swRumble")}</details></div></div>`;
 }
 
 function escapeHtml(value: unknown): string {
@@ -259,35 +219,33 @@ function currentEcosystem(): string {
   return state.connected && !previewOverride ? state.gamepad.ecosystem : previewEcosystem;
 }
 
-function glyph(id: ButtonId, ecosystem: string): string {
+function glyph(id: PinId, ecosystem: string): string {
+  if (id === "ls" || id === "rs") return id.toUpperCase();
   const extra: Partial<Record<ButtonId, string>> = { guide: "⌂", touchpad: "触摸板", misc1: "截图", c: "C",
     paddleLeft1: ecosystem === "switch2" ? "GL" : "L1 背", paddleRight1: ecosystem === "switch2" ? "GR" : "R1 背",
     paddleLeft2: "L2 背", paddleRight2: "R2 背", backLong: "Back 长按" };
-  return extra[id] ?? v3Glyph(ecosystem, id, previewBayx);
+  return extra[id as ButtonId] ?? v3Glyph(ecosystem, id, previewBayx);
 }
 
-function actionFor(layer: LayerId, button: ButtonId) {
-  return state.settings.layers[layer]?.[button] ?? { key: "", mode: "hold" };
+function actionFor(layer: LayerId, button: PinId) {
+  return bindingFor(state.settings, layer, button);
 }
 
 function actionName(key: string): string {
-  if (!key) return "未设置";
-  const match = quickActions.find(([candidate]) => candidate === key);
-  if (match) return match[1];
-  if (key.startsWith("MOUSE_")) return `鼠标 ${key.slice(6)}`;
-  return key;
+  return actionLabel(key);
 }
 
 function renderPin(id: PinId, ecosystem: string, selected = mappingLayer): string {
   if (id === "ls" || id === "rs") {
     const name = id === "ls" ? "左摇杆" : "右摇杆";
-    return `<button type="button" class="pin-item axis-pin" data-id="${id}" aria-label="${name}，打开视角参数"><span class="cap-3d">${id.toUpperCase()}</span><span class="pin-label"><span class="pin-key">视角</span><span class="pin-act">设置参数</span></span></button>`;
+    const action = actionFor(selected, id);
+    return `<button type="button" class="pin-item axis-pin" data-id="${id}" aria-label="${name}，${bindingLabel(action, selected, id)}"><span class="cap-3d">${id.toUpperCase()}</span><span class="pin-label"><span class="pin-key">${action.key}</span><span class="pin-act">${bindingLabel(action, selected, id)}</span></span></button>`;
   }
   const action = actionFor(selected, id);
   const active = runtimeConnected && state.connected && (id === "lt" ? (state.gamepad.triggers[0] ?? 0) > state.settings.triggerThreshold
     : id === "rt" ? (state.gamepad.triggers[1] ?? 0) > state.settings.triggerThreshold
       : !!state.gamepad.buttons[id]);
-  return `<button type="button" class="pin-item ${editingButton === id ? "selected" : ""} ${active ? "pressed" : ""}" data-id="${id}" aria-label="${escapeHtml(buttonNames[id])}，${escapeHtml(action.key || "未设置")}，${escapeHtml(action.mode)}"><span class="cap-3d">${escapeHtml(glyph(id, ecosystem))}</span><span class="pin-label"><span class="pin-key">${escapeHtml(action.key || "未设置")}</span><span class="pin-act">${escapeHtml(actionName(action.key))}</span></span></button>`;
+  return `<button type="button" class="pin-item ${editingButton === id ? "selected" : ""} ${active ? "pressed" : ""}" data-id="${id}" aria-label="${escapeHtml(buttonNames[id])}，${escapeHtml(action.key || "未设置")}，${escapeHtml(bindingLabel(action, selected, id))}"><span class="cap-3d">${escapeHtml(glyph(id, ecosystem))}</span><span class="pin-label"><span class="pin-key">${escapeHtml(action.key || "未设置")}</span><span class="pin-act">${escapeHtml(bindingLabel(action, selected, id))}</span></span></button>`;
 }
 
 function renderDeviceMenu() {
@@ -315,7 +273,7 @@ function renderDeviceMenu() {
 
 function renderPadStage(force = false) {
   const ecosystem = currentEcosystem();
-  const stamp = `${ecosystem}|${previewBayx}|${mappingLayer}|${theme}|${JSON.stringify(state.settings.layers)}|${editingButton ?? ""}|${hoveredButton ?? ""}`;
+  const stamp = `${ecosystem}|${previewBayx}|${mappingLayer}|${theme}|${JSON.stringify(state.settings.layers)}`;
   if (!force && stamp === renderStamp) return;
   renderStamp = stamp;
   const left = get<HTMLElement>("#leftPins");
@@ -343,17 +301,13 @@ function renderPadStage(force = false) {
 function updatePressedState() {
   root.querySelectorAll<HTMLElement | SVGElement>(".pin-item[data-id], .pad-spot[data-id]").forEach(element => {
     const id = element.dataset.id ?? "";
+    element.classList.toggle("selected", id === editingButton);
+    element.classList.toggle("hovered", id === hoveredButton);
     const pressed = runtimeConnected && state.connected && (id === "lt" ? (state.gamepad.triggers[0] ?? 0) > state.settings.triggerThreshold
       : id === "rt" ? (state.gamepad.triggers[1] ?? 0) > state.settings.triggerThreshold
         : !!state.gamepad.buttons[id]);
     element.classList.toggle("pressed", pressed);
   });
-}
-
-function curveY(x: number): number {
-  const deadzone = state.settings.rightDeadzone;
-  if (x <= deadzone) return 0;
-  return Math.pow((x - deadzone) / (1 - deadzone), state.settings.responseCurve);
 }
 
 function updateRangeFill(input: HTMLInputElement) {
@@ -363,40 +317,10 @@ function updateRangeFill(input: HTMLInputElement) {
   input.style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
 }
 
-function renderCurve() {
-  const x0 = 28, y0 = 246, width = 324, height = 220;
-  const deadzoneWidth = state.settings.rightDeadzone * width;
-  const band = get<SVGRectElement>("#dzBand");
-  const edge = get<SVGLineElement>("#dzEdge");
-  band?.setAttribute("width", deadzoneWidth.toFixed(1));
-  edge?.setAttribute("x1", (x0 + deadzoneWidth).toFixed(1));
-  edge?.setAttribute("x2", (x0 + deadzoneWidth).toFixed(1));
-  const path = Array.from({ length: 55 }, (_, index) => {
-    const t = index / 54;
-    return `${index === 0 ? "M" : "L"}${(x0 + t * width).toFixed(1)},${(y0 - curveY(t) * height).toFixed(1)}`;
-  }).join(" ");
-  get<SVGPathElement>("#curvePath")?.setAttribute("d", path);
-  get<SVGPathElement>("#curveArea")?.setAttribute("d", `${path} L${x0 + width},${y0} L${x0},${y0} Z`);
-  const [axisX, axisY] = state.gamepad.axes;
-  const magnitude = runtimeConnected && state.connected ? Math.max(0, Math.min(1, Math.hypot(axisX ?? 0, axisY ?? 0))) : null;
-  const sample = magnitude ?? 0;
-  const dotX = x0 + sample * width;
-  const dotY = y0 - curveY(sample) * height;
-  for (const selector of ["#curveDot", "#curveDotHalo"]) {
-    const dot = get<SVGCircleElement>(selector);
-    dot?.setAttribute("cx", dotX.toFixed(1));
-    dot?.setAttribute("cy", dotY.toFixed(1));
-    dot?.setAttribute("opacity", magnitude === null ? "0" : selector === "#curveDot" ? "1" : ".2");
-  }
-  const cross = get<SVGLineElement>("#curveCrossV");
-  cross?.setAttribute("x1", dotX.toFixed(1));
-  cross?.setAttribute("x2", dotX.toFixed(1));
-  cross?.setAttribute("y2", dotY.toFixed(1));
-
+function renderRanges() {
   const values: Array<[string, string]> = [
-    ["#curveReadout", `${state.settings.cameraSensitivity} · γ ${state.settings.responseCurve.toFixed(2)}`],
-    ["#lblSens", String(state.settings.cameraSensitivity)], ["#lblYRatio", `${state.settings.verticalScale.toFixed(2)}×`],
-    ["#lblGamma", state.settings.responseCurve.toFixed(2)], ["#lblCursor", String(state.settings.cursorSpeed)],
+    ["#lblSens", `${state.settings.cameraLevel} 档`], ["#lblYRatio", `${state.settings.verticalScale.toFixed(2)}×`],
+    ["#lblCursor", `${state.settings.cursorLevel} 档`],
     ["#lblDeadzone", `${Math.round(state.settings.rightDeadzone * 100)}%`],
     ["#lblLeftDeadzone", `${Math.round(state.settings.leftDeadzone * 100)}%`],
     ["#lblTrig", `${Math.round(state.settings.triggerThreshold * 100)}%`],
@@ -406,8 +330,8 @@ function renderCurve() {
     if (node) node.textContent = value;
   }
   const inputValues: Array<[string, number]> = [
-    ["#rngSens", state.settings.cameraSensitivity], ["#rngYRatio", state.settings.verticalScale],
-    ["#rngGamma", state.settings.responseCurve], ["#rngCursor", state.settings.cursorSpeed],
+    ["#rngSens", state.settings.cameraLevel], ["#rngYRatio", state.settings.verticalScale],
+    ["#rngCursor", state.settings.cursorLevel],
     ["#rngDeadzone", state.settings.rightDeadzone * 100], ["#rngLeftDeadzone", state.settings.leftDeadzone * 100],
     ["#rngTrig", state.settings.triggerThreshold * 100], ["#rngHudAlpha", state.settings.overlayOpacity * 100],
   ];
@@ -416,9 +340,6 @@ function renderCurve() {
     if (input && !(document.activeElement === input && rangeDraft)) input.value = String(value);
     if (input) updateRangeFill(input);
   }
-  root.querySelectorAll<HTMLElement>("#speedPresets .num-pill").forEach(button => {
-    button.classList.toggle("active", Number(button.dataset.spd) === state.settings.cameraSensitivity);
-  });
 }
 
 function renderHudBar() {
@@ -432,21 +353,31 @@ function renderHudBar() {
   bar.className = `hud-bar ${position} ${expanded ? "expanded-grid" : ""} ${isHudRoute && runtimeConnected && !state.overlayEnabled ? "off" : ""} ${cursorMode ? "cursor-active" : ""}`;
   bar.style.setProperty("--hud-alpha", isHudRoute && isMyGo() ? "1" : state.settings.overlayOpacity.toFixed(2));
   const configured = buttonIds.filter(id => actionFor(layer, id).key !== "");
-  const primary: ButtonId[] = cursorMode ? ["south", "east", "dpadUp", "dpadDown"] : ["south", "east", "lb", "start"];
+  const primary: PinId[] = state.toolRing ? ["lb", "lt", "rt", "ls"] : cursorMode ? ["south", "rt", "east", "r3"] : ["east", "rb", "l3", "south"];
   const items = expanded ? configured : [...primary, ...configured.filter(id => !primary.includes(id))].slice(0, 4);
   const currentName = runtimeConnected && state.connected ? state.gamepad.name : "未连接设备";
   const units = items.map(id => {
-    const action = runtimeConnected || !isHudRoute ? actionFor(layer, id) : { key: "", mode: "hold" };
-    const active = runtimeConnected && state.connected && !!state.gamepad.buttons[id];
-    return `<span class="hud-unit ${active ? "active" : ""}"><span class="hud-key">${escapeHtml(glyph(id, state.connected ? state.gamepad.ecosystem : currentEcosystem()))}</span><span>${escapeHtml(actionName(action.key))}</span></span>`;
-  }).join("");
-  const actualLayer = previewRb ? "RB 扩展预览" : !runtimeConnected ? "离线预览" : cursorMode ? "菜单光标" : rbExpanded ? "RB 扩展" : "基础层";
-  const markup = `<div class="hud-device-row"><span class="hud-device-led ${runtimeConnected && state.connected ? "" : "idle"}"></span><b>${escapeHtml(currentName)}</b><span class="hud-layer-state ${cursorMode ? "cursor" : rbExpanded ? "expanded" : ""}">${actualLayer}</span></div><div class="hud-actions">${units}</div>`;
-  const nextStamp = `${bar.className}|${isHudRoute ? "1" : state.settings.overlayOpacity}|${markup}`;
-  if (nextStamp !== hudRenderStamp) {
-    bar.innerHTML = markup;
-    hudRenderStamp = nextStamp;
+    const action = actionFor(layer, id);
+    return { id, key: glyph(id, state.connected ? state.gamepad.ecosystem : currentEcosystem()), label: bindingLabel(action, layer, id) };
+  });
+  const actualLayer = previewRb ? "RB 扩展预览" : !runtimeConnected ? "离线预览" : state.toolRing ? "工具环 · 推方向选择" : cursorMode ? "菜单光标" : rbExpanded ? "RB 扩展" : "基础层";
+  const structureStamp = `${layer}|${units.map(unit => `${unit.id}:${unit.key}:${unit.label}`).join("|")}`;
+  if (structureStamp !== hudRenderStamp) {
+    bar.innerHTML = `<div class="hud-device-row"><span class="hud-device-led"></span><b data-hud-device></b><span class="hud-layer-state" data-hud-layer></span></div><div class="hud-actions">${units.map(unit => `<span class="hud-unit" data-button="${unit.id}"><span class="hud-key">${escapeHtml(unit.key)}</span><span>${escapeHtml(unit.label)}</span></span>`).join("")}</div>`;
+    hudRenderStamp = structureStamp;
   }
+  bar.querySelector(".hud-device-led")?.classList.toggle("idle", !runtimeConnected || !state.connected);
+  const device = bar.querySelector<HTMLElement>("[data-hud-device]");
+  if (device) device.textContent = currentName;
+  const layerState = bar.querySelector<HTMLElement>("[data-hud-layer]");
+  if (layerState) {
+    layerState.className = `hud-layer-state ${cursorMode ? "cursor" : rbExpanded ? "expanded" : ""}`;
+    layerState.textContent = actualLayer;
+  }
+  bar.querySelectorAll<HTMLElement>(".hud-unit[data-button]").forEach(unit => {
+    const id = unit.dataset.button ?? "";
+    unit.classList.toggle("active", runtimeConnected && state.connected && !!state.gamepad.buttons[id]);
+  });
   if (isHudRoute) {
     const notice = get<HTMLElement>("#hudOffline");
     if (notice) notice.textContent = runtimeConnected ? "" : "离线只读预览 · 等待 MyGo 快照";
@@ -484,7 +415,7 @@ function updateRuntimeLocks() {
     "#btnMappingState", "#btnRunState", "#btnTopHud", "#btnRecordKey", "#btnResetKey", "#btnToggleAutoGame",
     "#btnExportCfg", "#btnImportCfg", "#btnResetAll", "#btnBleConnect", "[data-action='ble-scan']",
     "[data-action='ble-stop']", "[data-action='ble-disconnect']", "[data-device]", "[data-preset]",
-    "[data-trig]", "[data-spd]", "#btnHudHotkey", "[data-hmode]", "[data-pos]", ".act-cell", "#screen-view input[type='range']",
+    "[data-trig]", "[data-camera-mode]", "#btnHudHotkey", "[data-hmode]", "[data-pos]", ".act-cell", "#screen-view input[type='range']",
     "#screen-hud input[type='range']", ".apple-switch", "[data-ble-address]",
   ];
   root.querySelectorAll<HTMLButtonElement | HTMLInputElement>(writeControls.join(",")).forEach(control => {
@@ -499,14 +430,18 @@ function renderDrawer() {
   const cap = get<HTMLElement>("#drawerCap");
   const name = get<HTMLElement>("#drawerKeyName");
   if (cap) cap.textContent = glyph(editingButton, ecosystem);
-  if (name) name.textContent = `${buttonNames[editingButton]} · ${action.key ? actionName(action.key) : "未设置"}`;
+  if (name) name.textContent = `${buttonNames[editingButton]} · ${bindingLabel(action, mappingLayer, editingButton)}`;
   get<HTMLElement>("#btnRecordKey")?.classList.toggle("recording", recording);
   const recordText = get<HTMLElement>("#recordBtnText");
   if (recordText) recordText.textContent = recording ? "请按键盘、鼠标或滚轮…" : "按键盘 / 鼠标 / 滚轮录制";
   const grid = get<HTMLElement>("#actionGrid");
-  if (grid) {
-    grid.innerHTML = quickActions.map(([key, title]) => `<button type="button" class="act-cell ${action.key === key ? "active" : ""}" data-action-key="${key}"><span>${escapeHtml(title)}</span><span class="num">${escapeHtml(key)}</span></button>`).join("");
+  if (grid && !grid.childElementCount) {
+    grid.innerHTML = quickActions.map(([key, title]) => `<button type="button" class="act-cell" data-action-key="${key}"><span>${escapeHtml(actionLabel(key) === key ? title : actionLabel(key))}</span><span class="num">${escapeHtml(key)}</span></button>`).join("");
   }
+  grid?.querySelectorAll<HTMLElement>("[data-action-key]").forEach(button => button.classList.toggle("active", button.dataset.actionKey === action.key));
+  let hint = get<HTMLElement>("#bindingHint");
+  if (!hint && name) { hint = document.createElement("p"); hint.id = "bindingHint"; name.insertAdjacentElement("afterend", hint); }
+  if (hint) hint.textContent = mappingLayer === "base" && editingButton === "rb" ? `短按 ${action.key || "未设置"} · ${actionLabel(action.key)}；按住进入更多操作` : mappingLayer === "base" && editingButton === "back" ? `短按 ${action.key} · ${actionLabel(action.key)}；长按 ${actionFor("base", "backLong").key} · ${actionLabel(actionFor("base", "backLong").key)}` : `${action.key || "未设置"} · ${modes.find(mode => mode.id === action.mode)?.name ?? action.mode}`;
   root.querySelectorAll<HTMLElement>("#triggerSeg [data-trig]").forEach(button => button.classList.toggle("active", button.dataset.trig === action.mode));
 }
 
@@ -525,7 +460,9 @@ function updateRuntimeStatus() {
   if (mappingButton) {
     const enabled = runtimeConnected && state.settings.mappingEnabled;
     mappingButton.classList.toggle("paused", !enabled || !runtimeConnected);
-    mappingButton.innerHTML = `<span class="led-dot ${enabled ? "" : "paused"}"></span><span>${runtimeConnected ? enabled ? "映射已启用" : "映射已关闭" : "映射状态未知"}</span>`;
+    if (!mappingButton.childElementCount) mappingButton.innerHTML = `<span class="led-dot"></span><span></span>`;
+    mappingButton.firstElementChild?.classList.toggle("paused", !enabled);
+    mappingButton.lastElementChild!.textContent = runtimeConnected ? enabled ? "映射已启用" : "映射已关闭" : "映射状态未知";
   }
   const topHud = get<HTMLElement>("#btnTopHud");
   topHud?.classList.toggle("active", state.overlayEnabled);
@@ -543,6 +480,9 @@ function updateRuntimeStatus() {
 
 function updateSettingsControls() {
   const settings = state.settings;
+  get<HTMLElement>("#swAutoCursor")?.setAttribute("aria-checked", String(settings.autoCursorDetect));
+  get<HTMLElement>("#swReleaseAlt")?.setAttribute("aria-checked", String(settings.autoReleaseAltOnClick));
+  root.querySelectorAll<HTMLElement>("[data-camera-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.cameraMode === settings.cameraMode)));
   const invert = get<HTMLButtonElement>("#swInvertY");
   invert?.setAttribute("aria-checked", String(settings.invertY));
   const rumble = get<HTMLButtonElement>("#swRumble");
@@ -560,19 +500,19 @@ function updateSettingsControls() {
   const hotkey = get<HTMLElement>("#btnHudHotkey");
   if (hotkey && !recordingOverlayHotkey) hotkey.textContent = settings.toggleOverlayKey;
   root.querySelectorAll<HTMLElement>("#presetPopover [data-preset]").forEach(button =>
-    button.classList.toggle("selected", ecosystemNames[button.dataset.preset ?? ""] === settings.profile));
+    button.classList.toggle("selected", catalog.presets[button.dataset.preset as keyof typeof catalog.presets]?.name === settings.profile));
 }
 
 function syncSnapshot(next: Snapshot) {
   state = next;
-  if (rangeDraft) state.settings = { ...state.settings, [rangeDraft.key]: rangeDraft.value };
+  if (rangeDraft) state.settings = { ...state.settings, ...rangeDraft };
   updateRuntimeLocks();
   renderDeviceMenu();
   updateRuntimeStatus();
   updateSettingsControls();
   renderPadStage();
   updatePressedState();
-  renderCurve();
+  renderRanges();
   renderHudBar();
   renderBle();
   renderDrawer();
@@ -600,14 +540,15 @@ async function saveSettings(changes: Partial<Settings>, changedKey: keyof Settin
 
 async function saveAction(button: ButtonId, key: string, mode: string) {
   const layer = mappingLayer;
-  if (key === "CURSOR_HOLD_SLOW") mode = "hold";
+  if (key === "CURSOR_HOLD_SLOW" || key === "hold_alt_cursor") mode = "hold";
+  if (key === "toggle_alt_cursor") mode = "tap";
   const ok = await runBridge("保存按键映射", () => Controller.setLayerAction(layer, button, key, mode));
   if (!ok) return;
   state.settings.layers[layer] ??= {};
   state.settings.layers[layer][button] = { key, mode };
   recording = false;
   renderStamp = "";
-  renderPadStage(true);
+  renderPadStage();
   renderDrawer();
   renderHudBar();
   notify(`${buttonNames[button]} 已保存为 ${key || "未设置"} · ${mode}`);
@@ -623,7 +564,7 @@ function openDrawer(button: ButtonId) {
   renderDrawer();
   get<HTMLElement>("#keyDrawer")?.classList.add("open");
   get<HTMLElement>("#drawerScrim")?.classList.add("open");
-  renderPadStage(true);
+  updatePressedState();
 }
 
 function closeDrawer() {
@@ -631,7 +572,7 @@ function closeDrawer() {
   recording = false;
   get<HTMLElement>("#keyDrawer")?.classList.remove("open");
   get<HTMLElement>("#drawerScrim")?.classList.remove("open");
-  renderPadStage(true);
+  updatePressedState();
 }
 
 function canonicalKey(event: KeyboardEvent): string {
@@ -652,10 +593,6 @@ function startRecording() {
   if (!editingButton) return;
   recording = true;
   renderDrawer();
-}
-
-function actionForKey(key: string): string {
-  return quickActions.find(([candidate]) => candidate === key)?.[1] ?? "自定义";
 }
 
 async function selectDevice(id: string) {
@@ -694,17 +631,8 @@ function setScreen(screen: string) {
 }
 
 async function applyPreset(name: string) {
-  const title = ecosystemNames[name];
-  if (!title) return;
   await runBridge("应用映射预设", async () => {
-    const defaults = await Controller.defaultSettings();
-    const next = { ...state.settings, layers: defaults.layers, profile: title, selectedEcosystem: name };
-    if (name === "switch1" || name === "switch2") {
-      const base = next.layers.base ??= {};
-      [base.south, base.east] = [base.east!, base.south!];
-      [base.west, base.north] = [base.north!, base.west!];
-    }
-    await Controller.setSettings(next);
+    await Controller.applyPreset(name);
     syncSnapshot(await Controller.snapshot());
   });
 }
@@ -743,22 +671,46 @@ async function exportSettings() {
 
 async function changeRange(input: HTMLInputElement, persist: boolean) {
   const keyMap: Record<string, keyof Settings> = {
-    rngSens: "cameraSensitivity", rngYRatio: "verticalScale", rngGamma: "responseCurve", rngCursor: "cursorSpeed",
+    rngSens: "cameraLevel", rngYRatio: "verticalScale", rngCursor: "cursorLevel",
     rngDeadzone: "rightDeadzone", rngLeftDeadzone: "leftDeadzone", rngTrig: "triggerThreshold", rngHudAlpha: "overlayOpacity",
   };
   const key = keyMap[input.id];
   if (!key) return;
   const factor = key === "rightDeadzone" || key === "leftDeadzone" || key === "triggerThreshold" || key === "overlayOpacity" ? .01 : 1;
   const value = Number(input.value) * factor;
-  rangeDraft = { key, value };
   state.settings = { ...state.settings, [key]: value };
+  const changes = { [key]: value, ...controlValues(state.settings) };
+  rangeDraft = { ...rangeDraft, ...changes };
+  state.settings = { ...state.settings, ...changes };
   updateRangeFill(input);
-  renderCurve();
+  renderRanges();
   renderHudBar();
-  if (!persist) return;
-  rangeDraft = null;
-  await saveSettings({ [key]: value }, key);
-  await refreshSnapshot();
+  if (!persist) {
+    if (runtimeConnected) {
+      window.clearTimeout(rangePreviewTimer);
+      const delay = Math.max(0, 50 - (Date.now() - rangePreviewAt));
+      rangePreviewTimer = window.setTimeout(() => {
+        rangePreviewAt = Date.now();
+        const preview = state.settings;
+        rangePreview = rangePreview.then(() => runBridge("实时预览视角手感", () => Controller.previewSettings(preview)));
+      }, delay);
+    }
+    return;
+  }
+  window.clearTimeout(rangePreviewTimer);
+  if (!runtimeConnected) return;
+  pendingRange = { ...rangeDraft };
+  if (savingRange) return;
+  savingRange = true;
+  try {
+    while (pendingRange) {
+      await rangePreview;
+      const pending = pendingRange;
+      pendingRange = null;
+      await saveSettings(pending, key);
+    }
+  } finally { savingRange = false; rangeDraft = null; }
+  if (persist) await refreshSnapshot();
 }
 
 async function openBleModal() {
@@ -773,8 +725,15 @@ function bindEvents() {
       pressedMouseRecordedAt = 0;
       return;
     }
-    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-screen],[data-layer],[data-action],[data-id],[data-preset],[data-device],[data-preview-ecosystem],[data-bayx],[data-spd],[data-trig],[data-hmode],[data-pos],[data-action-key],[data-ble-address],#btnDeviceMenu,#btnGearMenu,#btnPresetMenu,#btnToggleBackPaddles,#btnTopHud,#btnRunState,#btnToggleTheme,#btnToggleAutoGame,#btnOpenBleModal,#btnRecordKey,#btnCloseDrawer,#drawerScrim,#btnResetKey,#btnExportCfg,#btnImportCfg,#btnResetAll,#btnMoreView,#btnHudHotkey,#btnHoldRbPreview,#swInvertY,#swRumble,#swHudOn,#btnBleConnect");
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-camera-mode],#swAutoCursor,#swReleaseAlt,[data-screen],[data-layer],[data-action],[data-id],[data-preset],[data-device],[data-preview-ecosystem],[data-bayx],[data-trig],[data-hmode],[data-pos],[data-action-key],[data-ble-address],#btnDeviceMenu,#btnGearMenu,#btnPresetMenu,#btnToggleBackPaddles,#btnTopHud,#btnRunState,#btnToggleTheme,#btnToggleAutoGame,#btnOpenBleModal,#btnRecordKey,#btnCloseDrawer,#drawerScrim,#btnResetKey,#btnExportCfg,#btnImportCfg,#btnResetAll,#btnHudHotkey,#btnHoldRbPreview,#swInvertY,#swRumble,#swHudOn,#btnBleConnect");
     if (!target) return;
+    if (target.dataset.cameraMode) {
+      const cameraMode = target.dataset.cameraMode;
+      await saveSettings({ cameraMode, ...controlValues({ ...state.settings, cameraMode }) }, "cameraMode");
+      return;
+    }
+    if (target.id === "swAutoCursor") { await saveSettings({ autoCursorDetect: !state.settings.autoCursorDetect }, "autoCursorDetect"); return; }
+    if (target.id === "swReleaseAlt") { await saveSettings({ autoReleaseAltOnClick: !state.settings.autoReleaseAltOnClick }, "autoReleaseAltOnClick"); return; }
 
     if (target.dataset.screen) { setScreen(target.dataset.screen); return; }
     if (target.id === "btnDeviceMenu") { openPopover("#btnDeviceMenu", "#devicePopover"); return; }
@@ -786,7 +745,6 @@ function bindEvents() {
       renderPadStage(true);
       return;
     }
-    if (target.dataset.spd) { await saveSettings({ cameraSensitivity: Number(target.dataset.spd) }, "cameraSensitivity"); return; }
     if (target.dataset.previewEcosystem && ecosystemNames[target.dataset.previewEcosystem]) {
       previewEcosystem = target.dataset.previewEcosystem;
       previewOverride = true;
@@ -849,12 +807,9 @@ function bindEvents() {
     if (target.id === "btnRecordKey") { startRecording(); return; }
     if (target.id === "btnCloseDrawer" || target.id === "drawerScrim") { closeDrawer(); return; }
     if (target.id === "btnResetKey" && editingButton) {
-      const button = editingButton;
-      const layer = mappingLayer;
-      await runBridge("读取默认映射", async () => {
-        const fallback = (await Controller.defaultSettings()).layers[layer]?.[button] ?? { key: "", mode: "hold" };
-        if (button === editingButton && layer === mappingLayer) await saveAction(button, fallback.key, fallback.mode);
-      });
+      const preset = Object.entries(catalog.presets).find(([, value]) => value.name === state.settings.profile)?.[0] ?? "standard";
+      const fallback = bindingFor({ layers: presetLayers(preset) }, mappingLayer, editingButton);
+      await saveAction(editingButton, fallback.key, fallback.mode);
       return;
     }
     if (target.id === "btnExportCfg") { closePopovers(); await exportSettings(); return; }
@@ -887,12 +842,6 @@ function bindEvents() {
       target.classList.toggle("holding", previewRb);
       target.setAttribute("aria-pressed", String(previewRb));
       renderHudBar();
-      return;
-    }
-    if (target.id === "btnMoreView") {
-      const open = get<HTMLElement>("#moreViewBody")?.classList.toggle("open") ?? false;
-      const arrow = get<HTMLElement>("#moreArrow");
-      if (arrow) arrow.textContent = open ? "▾" : "▸";
       return;
     }
     if (target.dataset.action === "refresh") await refreshSnapshot();
@@ -990,13 +939,21 @@ function initializeVisuals() {
   updateRuntimeStatus();
   updateSettingsControls();
   renderPadStage(true);
-  renderCurve();
+  renderRanges();
   renderHudBar();
   renderBle();
   renderDrawer();
 }
 
 initializeVisuals();
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    __controllerViewTest: {
+      applySnapshot(snapshot: Snapshot) { runtimeConnected = true; syncSnapshot(snapshot); },
+      openMapping(button: ButtonId) { openDrawer(button); },
+    },
+  });
+}
 window.addEventListener("storage", event => {
   if (event.key === "petit-planet-switch-labels") previewBayx = event.newValue !== "abxy";
   else if (event.key === "petit-planet-theme") theme = event.newValue === "light" ? "light" : "dark";

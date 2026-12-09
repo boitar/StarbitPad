@@ -1,0 +1,50 @@
+{
+  "buttons": ["lt", "rt", "lb", "rb", "south", "east", "west", "north", "ls", "rs", "l3", "r3", "dpadUp", "dpadDown", "dpadLeft", "dpadRight", "back", "start"],
+  "sticks": {"ls":{"key":"WASD","mode":"hold"}, "rs":{"key":"MOUSE_MOVE","mode":"hold"}},
+  "buttonLabels": {"start":{"ESC":"手机"}},
+  "layerLabels": {"menu":{"MOUSE_LEFT":"点击"}, "rb":{"toggle_alt_cursor":"切换光标模式"}},
+  "buttonSuffixes": {"base":{"rb":"/更多"}},
+  "semantics": {
+    "SPACE": "翻越", "ESC": "返回", "TAB": "工具环", "Q": "表情", "F": "拾取", "E": "背包",
+    "MOUSE_RIGHT": "冲刺", "MOUSE_LEFT": "使用", "LSHIFT": "奔跑", "LCTRL": "慢走", "CTRL": "慢走",
+    "R": "收起工具", "G": "指南", "O": "时装特效", "M": "地图", "Z": "餐食", "J": "备忘录", "V": "切追踪",
+    "L": "足迹", "X": "星湾", "C": "相机", "ENTER": "聊天打字", "T": "精准种植", "N": "滚筒图案", "K": "星球建设", "F3": "星海唤舟", "P": "房屋评分", "Y": "观星",
+    "WHEEL_UP": "切种子", "WHEEL_DOWN": "切种子", "WASD": "移动", "MOUSE_MOVE": "视角",
+    "toggle_alt_cursor": "光标", "hold_alt_cursor": "按住光标",
+    "CURSOR_SLOW_TOGGLE": "切换光标速度", "CURSOR_HOLD_SLOW": "按住光标",
+    "W": "向上", "S": "向下", "A": "向左", "D": "向右"
+  },
+  "layers": {
+    "base": {
+      "lt": {"key":"MOUSE_RIGHT","mode":"hold"}, "rt": {"key":"MOUSE_LEFT","mode":"hold"},
+      "lb": {"key":"TAB","mode":"hold"}, "rb": {"key":"Q","mode":"tap"},
+      "south": {"key":"SPACE","mode":"hold"}, "east": {"key":"ESC","mode":"tap"},
+      "west": {"key":"F","mode":"hold"}, "north": {"key":"E","mode":"tap"},
+      "l3": {"key":"LCTRL","mode":"hold"}, "r3": {"key":"toggle_alt_cursor","mode":"tap"},
+      "dpadUp": {"key":"M","mode":"hold"}, "dpadDown": {"key":"Z","mode":"hold"},
+      "dpadLeft": {"key":"WHEEL_UP","mode":"tap"}, "dpadRight": {"key":"WHEEL_DOWN","mode":"tap"},
+      "back": {"key":"J","mode":"short"}, "backLong": {"key":"V","mode":"tap"}, "start": {"key":"ESC","mode":"tap"}
+    },
+    "rb": {
+      "south":{"key":"N","mode":"hold"}, "east":{"key":"K","mode":"hold"}, "west":{"key":"T","mode":"hold"}, "north":{"key":"R","mode":"hold"},
+      "lb":{"key":"C","mode":"hold"}, "dpadUp":{"key":"L","mode":"hold"}, "dpadDown":{"key":"X","mode":"hold"},
+      "dpadLeft":{"key":"G","mode":"hold"}, "dpadRight":{"key":"F3","mode":"hold"}, "start":{"key":"P","mode":"tap"}, "back":{"key":"Y","mode":"tap"}, "r3":{"key":"toggle_alt_cursor","mode":"tap"}
+    },
+    "menu": {
+      "dpadUp":{"key":"W","mode":"hold"}, "dpadDown":{"key":"S","mode":"hold"}, "dpadLeft":{"key":"A","mode":"hold"}, "dpadRight":{"key":"D","mode":"hold"},
+      "south":{"key":"MOUSE_LEFT","mode":"hold"}, "east":{"key":"ESC","mode":"tap"}, "rt":{"key":"MOUSE_LEFT","mode":"hold"}, "r3":{"key":"toggle_alt_cursor","mode":"tap"}
+    }
+  },
+  "presets": {
+    "standard": {"name":"标准映射", "swapFaces":false, "ecosystem":"xbox"},
+    "nintendo": {"name":"任天堂习惯", "swapFaces":true, "ecosystem":"switch1"},
+    "playstation": {"name":"PlayStation 习惯", "swapFaces":false, "ecosystem":"ps5"}
+  },
+  "cameraModes": {
+    "classic":{"name":"经典", "curve":1.45, "note":"轻推稳，满推快"},
+    "linear":{"name":"线性", "curve":1.00, "note":"推多少，转多少"},
+    "precise":{"name":"柔和", "curve":1.85, "note":"轻推更稳"}
+  },
+  "cameraSpeeds":[1200,1800,2400,3000,3800,4800,6000,7400,9000,11000],
+  "cursorSpeeds":[600,950,1300,1650,2000,2500,3100,3800,4600,5500]
+}

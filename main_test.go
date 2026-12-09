@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"example.com/petit-planet-suite/internal/config"
@@ -25,6 +27,25 @@ func TestSnapshotOwnsMutableData(t *testing.T) {
 	}
 	if !now.Gamepad.Buttons["south"] || now.Devices[0].ID != "sdl:1" {
 		t.Errorf("snapshot changed live device state: %+v", now)
+	}
+}
+
+func TestPreviewSettingsAppliesDerivedCameraValuesWithoutSaving(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	c := &Controller{settings: config.Defaults(), configPath: path}
+	next := config.Defaults()
+	next.CameraLevel = 10
+	next.CursorLevel = 10
+	next.CameraMode = "linear"
+	if err := c.PreviewSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Snapshot().Settings
+	if got.CameraSensitivity != 11000 || got.CursorSpeed != 5500 || got.ResponseCurve != 1 {
+		t.Fatalf("preview settings did not reach the engine immediately: %+v", got)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("preview unexpectedly wrote persistent settings: %v", err)
 	}
 }
 

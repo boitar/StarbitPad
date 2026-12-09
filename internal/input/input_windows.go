@@ -67,6 +67,20 @@ func BeginPeriod() error {
 
 func EndPeriod() { winmm.NewProc("timeEndPeriod").Call(1) }
 
+func CursorVisible() bool {
+	type cursorInfo struct {
+		Size   uint32
+		Flags  uint32
+		Handle uintptr
+		X      int32
+		Y      int32
+	}
+	info := cursorInfo{}
+	info.Size = uint32(unsafe.Sizeof(info))
+	result, _, _ := user32.NewProc("GetCursorInfo").Call(uintptr(unsafe.Pointer(&info)))
+	return result != 0 && info.Flags&1 != 0
+}
+
 func DefaultDispatcher() *Dispatcher { return nativeDispatcher }
 func Apply(frame Frame) error        { return nativeDispatcher.Apply(frame) }
 func SendAction(name string, down bool) error {

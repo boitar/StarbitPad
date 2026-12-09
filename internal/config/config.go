@@ -16,11 +16,13 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 2
+const CurrentSchema = 4
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
 	ActionCursorHoldSlow   = "CURSOR_HOLD_SLOW"
+	ActionToggleAltCursor  = "toggle_alt_cursor"
+	ActionHoldAltCursor    = "hold_alt_cursor"
 )
 
 var ErrInvalidSetting = errors.New("invalid settings")
@@ -36,68 +38,38 @@ var supportedButtons = map[string]bool{
 }
 
 func Defaults() model.Settings {
-	return model.Settings{
-		SchemaVersion:     CurrentSchema,
-		Profile:           "标准映射",
-		Layers:            defaultLayers(),
-		CameraSensitivity: 3500,
-		VerticalScale:     0.8,
-		ResponseCurve:     1.4,
-		CursorSpeed:       900,
-		LeftDeadzone:      0.22,
-		RightDeadzone:     0.14,
-		TriggerThreshold:  45.0 / 255.0,
-		MappingEnabled:    true,
-		ToggleOverlayKey:  "F9",
-		OverlayPosition:   "top-right",
-		OverlayOpacity:    0.76,
-		OverlayCompact:    true,
+	settings := model.Settings{
+		SchemaVersion:    CurrentSchema,
+		Profile:          "标准映射",
+		Layers:           defaultLayers(),
+		VerticalScale:    0.8,
+		CameraMode:       "classic",
+		CameraLevel:      5,
+		CursorLevel:      5,
+		AutoCursor:       true,
+		ClickReleaseAlt:  true,
+		LeftDeadzone:     0.22,
+		RightDeadzone:    0.14,
+		TriggerThreshold: 45.0 / 255.0,
+		MappingEnabled:   true,
+		ToggleOverlayKey: "F9",
+		OverlayPosition:  "top-right",
+		OverlayOpacity:   0.76,
+		OverlayCompact:   true,
 	}
+	deriveControls(&settings)
+	return settings
 }
 
 func defaultLayers() map[string]map[string]model.Action {
-	return map[string]map[string]model.Action{
-		"base": {
-			"south":     {Key: "SPACE", Mode: "hold"},
-			"east":      {Key: "ESC", Mode: "tap"},
-			"west":      {Key: "F", Mode: "hold"},
-			"north":     {Key: "E", Mode: "tap"},
-			"lb":        {Key: "TAB", Mode: "hold"},
-			"rb":        {Key: "Q", Mode: "tap"},
-			"back":      {Key: "J", Mode: "short"},
-			"backLong":  {Key: "V", Mode: "tap"},
-			"start":     {Key: "ESC", Mode: "tap"},
-			"l3":        {Key: "LSHIFT", Mode: "hold"},
-			"r3":        {Key: ActionCursorHoldSlow, Mode: "hold"},
-			"dpadUp":    {Key: "M", Mode: "hold"},
-			"dpadDown":  {Key: "Z", Mode: "hold"},
-			"dpadLeft":  {Key: "WHEEL_UP", Mode: "tap"},
-			"dpadRight": {Key: "WHEEL_DOWN", Mode: "tap"},
-			"lt":        {Key: "MOUSE_RIGHT", Mode: "hold"},
-			"rt":        {Key: "MOUSE_LEFT", Mode: "hold"},
-		},
-		"rb": {
-			"south":     {Key: "N", Mode: "hold"},
-			"east":      {Key: "K", Mode: "hold"},
-			"west":      {Key: "T", Mode: "hold"},
-			"north":     {Key: "R", Mode: "hold"},
-			"lb":        {Key: "C", Mode: "hold"},
-			"dpadUp":    {Key: "L", Mode: "hold"},
-			"dpadDown":  {Key: "X", Mode: "hold"},
-			"dpadLeft":  {Key: "F2", Mode: "hold"},
-			"dpadRight": {Key: "F3", Mode: "hold"},
-			"start":     {Key: "P", Mode: "tap"},
-			"back":      {Key: "Y", Mode: "tap"},
-		},
-		"menu": {
-			"dpadUp":    {Key: "W", Mode: "hold"},
-			"dpadDown":  {Key: "S", Mode: "hold"},
-			"dpadLeft":  {Key: "A", Mode: "hold"},
-			"dpadRight": {Key: "D", Mode: "hold"},
-			"south":     {Key: "MOUSE_LEFT", Mode: "hold"},
-			"east":      {Key: "ESC", Mode: "tap"},
-		},
+	layers := make(map[string]map[string]model.Action)
+	for name, bindings := range Catalog.Layers {
+		layers[name] = make(map[string]model.Action)
+		for button, action := range bindings {
+			layers[name][button] = action
+		}
 	}
+	return layers
 }
 
 // Normalize copies settings, fills structural defaults and preserves intentional zero values.
@@ -120,6 +92,8 @@ func Normalize(in model.Settings) model.Settings {
 	d.VerticalScale = in.VerticalScale
 	d.ResponseCurve = in.ResponseCurve
 	d.CursorSpeed = in.CursorSpeed
+	d.CameraMode, d.CameraLevel, d.CursorLevel = in.CameraMode, in.CameraLevel, in.CursorLevel
+	d.AutoCursor, d.ClickReleaseAlt = in.AutoCursor, in.ClickReleaseAlt
 	d.LeftDeadzone = in.LeftDeadzone
 	d.RightDeadzone = in.RightDeadzone
 	d.TriggerThreshold = in.TriggerThreshold
@@ -155,6 +129,7 @@ func cloneLayers(layers map[string]map[string]model.Action) map[string]map[strin
 			clone[name] = make(map[string]model.Action)
 		}
 		for button, action := range actions {
+			action.Label = ""
 			clone[name][button] = action
 		}
 	}
@@ -170,11 +145,17 @@ func Validate(settings model.Settings) error {
 		{"cameraSensitivity", settings.CameraSensitivity, 500, 12000},
 		{"verticalScale", settings.VerticalScale, 0.50, 1.20},
 		{"responseCurve", settings.ResponseCurve, 1.00, 2.50},
-		{"cursorSpeed", settings.CursorSpeed, 200, 3000},
+		{"cursorSpeed", settings.CursorSpeed, 400, 6000},
 		{"leftDeadzone", settings.LeftDeadzone, 0, 0.8},
 		{"rightDeadzone", settings.RightDeadzone, 0, 0.8},
 		{"triggerThreshold", settings.TriggerThreshold, 0, 1},
 		{"overlayOpacity", settings.OverlayOpacity, 0.40, 0.95},
+	}
+	if _, ok := Catalog.CameraModes[settings.CameraMode]; !ok {
+		return fmt.Errorf("%w: unsupported cameraMode", ErrInvalidSetting)
+	}
+	if settings.CameraLevel < 1 || settings.CameraLevel > 10 || settings.CursorLevel < 1 || settings.CursorLevel > 10 {
+		return fmt.Errorf("%w: levels must be between 1 and 10", ErrInvalidSetting)
 	}
 	for _, check := range checks {
 		if math.IsNaN(check.value) || math.IsInf(check.value, 0) || check.value < check.min || check.value > check.max {
@@ -201,8 +182,11 @@ func Validate(settings model.Settings) error {
 			if !validMode(action.Mode) {
 				return fmt.Errorf("%w: unsupported action mode %q for %s.%s", ErrInvalidSetting, action.Mode, layer, button)
 			}
-			if action.Key == ActionCursorHoldSlow && action.Mode != "hold" {
-				return fmt.Errorf("%w: %s requires hold mode for %s.%s", ErrInvalidSetting, ActionCursorHoldSlow, layer, button)
+			if (action.Key == ActionCursorHoldSlow || action.Key == ActionHoldAltCursor) && action.Mode != "hold" {
+				return fmt.Errorf("%w: %s requires hold mode for %s.%s", ErrInvalidSetting, action.Key, layer, button)
+			}
+			if action.Key == ActionToggleAltCursor && action.Mode != "tap" {
+				return fmt.Errorf("%w: %s requires tap mode for %s.%s", ErrInvalidSetting, ActionToggleAltCursor, layer, button)
 			}
 			if !validKey(action.Key) {
 				return fmt.Errorf("%w: unsupported action key %q for %s.%s", ErrInvalidSetting, action.Key, layer, button)
@@ -248,14 +232,47 @@ func Decode(data []byte) (model.Settings, error) {
 	if path := firstNullPath(document, "settings"); path != "" {
 		return model.Settings{}, fmt.Errorf("%w: %s cannot be null", ErrInvalidSetting, path)
 	}
-	if _, ok := document.(map[string]any); !ok {
+	fields, ok := document.(map[string]any)
+	if !ok {
 		return model.Settings{}, fmt.Errorf("%w: root must be an object", ErrInvalidSetting)
 	}
-	settings = Normalize(settings)
-	if err := Validate(settings); err != nil {
-		return model.Settings{}, err
+	if _, ok := fields["schemaVersion"]; !ok {
+		settings.SchemaVersion = 0
 	}
-	return settings, nil
+	if _, ok := fields["cameraMode"]; !ok {
+		settings.CameraMode = nearestCameraMode(settings.ResponseCurve)
+	}
+	if _, ok := fields["cameraLevel"]; !ok {
+		settings.CameraLevel = nearestLevel(settings.CameraSensitivity, Catalog.CameraSpeeds)
+	}
+	if _, ok := fields["cursorLevel"]; !ok {
+		settings.CursorLevel = nearestLevel(settings.CursorSpeed, Catalog.CursorSpeeds)
+		if settings.CursorSpeed == 900 || settings.CursorSpeed == 680 {
+			settings.CursorLevel = 5
+		}
+		if settings.SchemaVersion < CurrentSchema && settings.CursorSpeed >= 200 && settings.CursorSpeed < 400 {
+			settings.CursorSpeed = 400
+		}
+	}
+	if settings.SchemaVersion < CurrentSchema {
+		if action := settings.Layers["base"]["lb"]; action.Key == "TAB" {
+			action.Mode = "hold"
+			settings.Layers["base"]["lb"] = action
+		}
+		if action := settings.Layers["base"]["l3"]; action.Key == "LSHIFT" && action.Mode == "hold" {
+			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "hold"}
+		}
+		if action := settings.Layers["rb"]["dpadLeft"]; action.Key == "F2" {
+			settings.Layers["rb"]["dpadLeft"] = model.Action{Key: "G", Mode: action.Mode}
+		}
+		if action := settings.Layers["base"]["r3"]; action.Key == ActionCursorHoldSlow && action.Mode == "hold" {
+			settings.Layers["base"]["r3"] = model.Action{Key: ActionToggleAltCursor, Mode: "tap"}
+		}
+		if action := settings.Layers["base"]["east"]; action.Key == "Q" && (settings.Profile == Defaults().Profile || action.Label == "表情") {
+			settings.Layers["base"]["east"] = model.Action{Key: "ESC", Mode: "tap"}
+		}
+	}
+	return SyncControls(settings)
 }
 
 func firstNullPath(value any, path string) string {
@@ -312,7 +329,10 @@ func DecodeLegacyINI(data []byte) (model.Settings, error) {
 			if err != nil {
 				return model.Settings{}, err
 			}
-			settings.CursorSpeed = parsed * 900 / 680
+			settings.CursorSpeed = parsed
+			if parsed == 680 || parsed == 900 {
+				settings.CursorSpeed = 2000
+			}
 		case "leftdeadzone":
 			parsed, err := parseFloat()
 			if err != nil {
@@ -366,10 +386,10 @@ func DecodeLegacyINI(data []byte) (model.Settings, error) {
 	if err := scanner.Err(); err != nil {
 		return model.Settings{}, fmt.Errorf("%w: reading config.ini: %v", ErrInvalidSetting, err)
 	}
-	if err := Validate(settings); err != nil {
-		return model.Settings{}, err
-	}
-	return Normalize(settings), nil
+	settings.CameraLevel = nearestLevel(settings.CameraSensitivity, Catalog.CameraSpeeds)
+	settings.CursorLevel = nearestLevel(settings.CursorSpeed, Catalog.CursorSpeeds)
+	settings.CameraMode = nearestCameraMode(settings.ResponseCurve)
+	return SyncControls(settings)
 }
 
 func Encode(settings model.Settings) ([]byte, error) {
@@ -415,7 +435,7 @@ func validKey(value string) bool {
 	if value == "" {
 		return true
 	}
-	if value == ActionCursorSlowToggle || value == ActionCursorHoldSlow {
+	if value == ActionCursorSlowToggle || value == ActionCursorHoldSlow || value == ActionToggleAltCursor || value == ActionHoldAltCursor {
 		return true
 	}
 	if isMouseAction(value) || value == "WHEEL_UP" || value == "WHEEL_DOWN" {

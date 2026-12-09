@@ -31,6 +31,7 @@ func FlushWithRetries(retries int) error           { return nativeDispatcher.Flu
 func HeldActions() []string                        { return nativeDispatcher.Held() }
 func InputFailureCount() uint64                    { return 0 }
 func IsDown(int) bool                              { return false }
+func CursorVisible() bool                          { return false }
 func ForegroundIsOwnProcess() bool                 { return false }
 func ForegroundIsGame() bool                       { return false }
 func IsAdmin() bool                                { return false }

@@ -1,8 +1,9 @@
 package model
 
 type Action struct {
-	Key  string `json:"key"`
-	Mode string `json:"mode"`
+	Key   string `json:"key"`
+	Mode  string `json:"mode"`
+	Label string `json:"label,omitempty"`
 }
 
 type Settings struct {
@@ -15,6 +16,11 @@ type Settings struct {
 	VerticalScale     float64                      `json:"verticalScale"`
 	ResponseCurve     float64                      `json:"responseCurve"`
 	CursorSpeed       float64                      `json:"cursorSpeed"`
+	CameraMode        string                       `json:"cameraMode"`
+	CameraLevel       int                          `json:"cameraLevel"`
+	CursorLevel       int                          `json:"cursorLevel"`
+	AutoCursor        bool                         `json:"autoCursorDetect"`
+	ClickReleaseAlt   bool                         `json:"autoReleaseAltOnClick"`
 	LeftDeadzone      float64                      `json:"leftDeadzone"`
 	RightDeadzone     float64                      `json:"rightDeadzone"`
 	TriggerThreshold  float64                      `json:"triggerThreshold"`
@@ -30,12 +36,13 @@ type Settings struct {
 }
 
 type GamepadState struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Ecosystem string          `json:"ecosystem"`
-	Axes      [4]float64      `json:"axes"`
-	Triggers  [2]float64      `json:"triggers"`
-	Buttons   map[string]bool `json:"buttons"`
+	CursorVisible bool            `json:"cursorVisible"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Ecosystem     string          `json:"ecosystem"`
+	Axes          [4]float64      `json:"axes"`
+	Triggers      [2]float64      `json:"triggers"`
+	Buttons       map[string]bool `json:"buttons"`
 }
 
 type Device struct {
@@ -53,6 +60,7 @@ type Snapshot struct {
 	Paused         bool         `json:"paused"`
 	ActiveLayer    string       `json:"activeLayer"`
 	CursorMode     bool         `json:"cursorMode"`
+	ToolRing       bool         `json:"toolRing"`
 	SDLAvailable   bool         `json:"sdlAvailable"`
 	SDLVersion     string       `json:"sdlVersion"`
 	BLEStatus      string       `json:"bleStatus"`

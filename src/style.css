@@ -119,3 +119,30 @@ body.hud-page #app { width: 100%; height: 100%; }
   .snapshot-layer { max-width: 90px; font-size: 9px; }
   .mapping-pill { padding-right: 8px; padding-left: 8px; font-size: 10px; }
 }
+
+#screen-view.active { display: block; overflow: auto; padding: 28px 48px; }
+.view-settings { width: min(100%, 700px); margin: 0 auto; }
+.view-heading { margin-bottom: 22px; }
+.view-heading h2 { font-size: 19px; font-weight: 600; color: var(--ink-1); }
+.view-heading p { margin-top: 7px; color: var(--ink-3); font-size: 12px; }
+.view-card { padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--drawer-bg); box-shadow: inset 0 1px 0 rgba(255,255,255,.035); }
+.feel-segments { display: flex; gap: 5px; padding: 5px; margin: 12px 0 24px; border-radius: 11px; background: rgba(128,132,145,.07); border: 1px solid var(--line); }
+.feel-segments button { flex: 1; padding: 11px 5px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+.feel-segments button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink-1); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.feel-segments b, .feel-segments small { display: block; }
+.feel-segments b { font-size: 13px; font-weight: 600; }
+.feel-segments small { font-size: 10px; margin-top: 6px; color: var(--ink-3); }
+.view-card .slim-slider { margin: 0 0 22px; }
+.view-card .slim-row { margin-bottom: 12px; }
+.view-card .slim-title { font-size: 13px; }
+.view-card .switch-line { padding: 14px 0; border-top: 1px solid var(--line); }
+.level-ends { display: flex; justify-content: space-between; color: var(--ink-3); font: 10px var(--font-mono); margin-top: 5px; }
+.advanced-options { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 16px; }
+.advanced-options summary { cursor: pointer; color: var(--ink-3); font-size: 12px; }
+.advanced-options[open] summary { margin-bottom: 24px; }
+.advanced-options .level-ends { display: none; }
+.pin-item, .pin-item:hover, .act-cell, .act-cell:hover { transform: none; transition: background 120ms, color 120ms, border-color 120ms, box-shadow 120ms; }
+#bindingHint { color: var(--ink-3); font-size: 11px; line-height: 1.6; max-width: 250px; }
+.hud-bar { background: rgba(12, 15, 20, calc(.88 * var(--hud-alpha, 1))); border-color: rgba(255,255,255,.22); }
+.hud-unit { font-size: 13px; color: #f7f8fa; text-shadow: 0 1px 2px #080b10; }
+.hud-unit .hud-key { min-width: 26px; height: 26px; font-size: 12px; color: #fff0cf; background: rgba(44,48,57,.98); border-color: rgba(255,226,174,.4); }
