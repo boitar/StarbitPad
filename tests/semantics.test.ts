@@ -9,7 +9,7 @@ test("all presets, layers, and 18 controls share exact actions and semantic labe
 			south: { key: "SPACE", mode: "hold" }, east: { key: "ESC", mode: "tap" },
 			west: { key: "F", mode: "hold" }, north: { key: "E", mode: "tap" },
 			ls: { key: "WASD", mode: "hold" }, rs: { key: "MOUSE_MOVE", mode: "hold" },
-			l3: { key: "LCTRL", mode: "hold" }, r3: { key: "toggle_alt_cursor", mode: "tap" },
+			l3: { key: "LCTRL", mode: "tap" }, r3: { key: "toggle_alt_cursor", mode: "tap" },
 			dpadUp: { key: "M", mode: "hold" }, dpadDown: { key: "Z", mode: "hold" },
 			dpadLeft: { key: "WHEEL_UP", mode: "tap" }, dpadRight: { key: "WHEEL_DOWN", mode: "tap" },
 			back: { key: "J", mode: "short" }, start: { key: "ESC", mode: "tap" },

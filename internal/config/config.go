@@ -16,7 +16,7 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 7
+const CurrentSchema = 8
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
@@ -137,6 +137,7 @@ func cloneLayers(layers map[string]map[string]model.Action) map[string]map[strin
 			clone[name] = make(map[string]model.Action)
 		}
 		for button, action := range actions {
+			action.Key = CanonicalAction(action.Key)
 			action.Label = ""
 			clone[name][button] = action
 		}
@@ -269,8 +270,10 @@ func Decode(data []byte) (model.Settings, error) {
 		if !settings.QuickMenu.Home.Calibrated {
 			settings.QuickMenu = SetHomePoint(settings.QuickMenu, DefaultHomePoint)
 		}
-		if action := settings.Layers["base"]["l3"]; settings.Profile == Defaults().Profile && action.Key == "LSHIFT" && action.Mode == "hold" {
-			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "hold"}
+		if action := settings.Layers["base"]["l3"]; isBuiltinProfile(settings.Profile) && action.Key == "LSHIFT" && action.Mode == "hold" {
+			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "tap"}
+		} else if CanonicalAction(action.Key) == "LCTRL" && action.Mode == "hold" {
+			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "tap"}
 		}
 		if action := settings.Layers["base"]["lb"]; action.Key == "TAB" {
 			action.Mode = "hold"
@@ -504,6 +507,67 @@ var ScanCodes = map[string]uint16{
 	"UP": 0x48, "DOWN": 0x50, "LEFT": 0x4b, "RIGHT": 0x4d,
 	"HOME": 0x47, "END": 0x4f, "PAGEUP": 0x49, "PAGEDOWN": 0x51, "INSERT": 0x52, "DELETE": 0x53,
 	"BACKSPACE": 0x0e, "CAPSLOCK": 0x3a, "NUMLOCK": 0x45, "PRINTSCREEN": 0x37,
+}
+
+var actionAliases = map[string]string{
+	"LEFTCTRL":    "LCTRL",
+	"LCONTROL":    "LCTRL",
+	"LEFTCONTROL": "LCTRL",
+	"RIGHTCTRL":   "RCTRL",
+	"RCONTROL":    "RCTRL",
+	"LEFTSHIFT":   "LSHIFT",
+	"RIGHTSHIFT":  "RSHIFT",
+	"LEFTALT":     "LALT",
+	"RIGHTALT":    "RALT",
+	"MOUSELEFT":   "MOUSE_LEFT",
+	"MOUSERIGHT":  "MOUSE_RIGHT",
+	"MOUSEMIDDLE": "MOUSE_MIDDLE",
+	"MOUSEX1":     "MOUSE_X1",
+	"MOUSEX2":     "MOUSE_X2",
+	"WHEELUP":     "WHEEL_UP",
+	"WHEELDOWN":   "WHEEL_DOWN",
+}
+
+func CanonicalAction(value string) string {
+	if value == "" || value == ActionCursorSlowToggle || value == ActionCursorHoldSlow || value == ActionToggleAltCursor || value == ActionHoldAltCursor {
+		return value
+	}
+	parts := strings.Split(value, "+")
+	for index, part := range parts {
+		if canonical, ok := actionAliases[strings.ToUpper(strings.TrimSpace(part))]; ok {
+			parts[index] = canonical
+		}
+	}
+	return strings.Join(parts, "+")
+}
+
+func isBuiltinProfile(name string) bool {
+	if name == Defaults().Profile {
+		return true
+	}
+	for _, preset := range Catalog.Presets {
+		if preset.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+var VirtualKeys = map[string]uint16{
+	"A": 0x41, "B": 0x42, "C": 0x43, "D": 0x44, "E": 0x45, "F": 0x46,
+	"G": 0x47, "H": 0x48, "I": 0x49, "J": 0x4a, "K": 0x4b, "L": 0x4c,
+	"M": 0x4d, "N": 0x4e, "O": 0x4f, "P": 0x50, "Q": 0x51, "R": 0x52,
+	"S": 0x53, "T": 0x54, "U": 0x55, "V": 0x56, "W": 0x57, "X": 0x58,
+	"Y": 0x59, "Z": 0x5a, "0": 0x30, "1": 0x31, "2": 0x32, "3": 0x33,
+	"4": 0x34, "5": 0x35, "6": 0x36, "7": 0x37, "8": 0x38, "9": 0x39,
+	"SPACE": 0x20, "ESC": 0x1b, "TAB": 0x09, "ENTER": 0x0d,
+	"LSHIFT": 0xa0, "RSHIFT": 0xa1, "CTRL": 0xa2, "LCTRL": 0xa2, "RCTRL": 0xa3,
+	"LALT": 0xa4, "RALT": 0xa5,
+	"F1": 0x70, "F2": 0x71, "F3": 0x72, "F4": 0x73, "F5": 0x74, "F6": 0x75,
+	"F7": 0x76, "F8": 0x77, "F9": 0x78, "F10": 0x79, "F11": 0x7a, "F12": 0x7b,
+	"UP": 0x26, "DOWN": 0x28, "LEFT": 0x25, "RIGHT": 0x27,
+	"HOME": 0x24, "END": 0x23, "PAGEUP": 0x21, "PAGEDOWN": 0x22, "INSERT": 0x2d, "DELETE": 0x2e,
+	"BACKSPACE": 0x08, "CAPSLOCK": 0x14, "NUMLOCK": 0x90, "PRINTSCREEN": 0x2c,
 }
 
 var ExtendedScanCodes = map[string]bool{

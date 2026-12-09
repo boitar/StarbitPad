@@ -24,6 +24,7 @@ type Profile struct {
 	Tabs             []Target  `json:"tabs,omitempty"`
 	Nodes            []Target  `json:"nodes,omitempty"`
 	NodeAxis         Direction `json:"nodeAxis,omitempty"`
+	LinearNodes      bool      `json:"linearNodes,omitempty"`
 	ClickOnMove      bool      `json:"clickOnMove,omitempty"`
 	ScrollTarget     *Anchor   `json:"scrollTarget,omitempty"`
 	ScrollRedirectX  float64   `json:"scrollRedirectX,omitempty"`

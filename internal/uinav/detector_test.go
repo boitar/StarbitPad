@@ -79,6 +79,13 @@ func footprintsPixels() map[Point]RGB {
 	}
 }
 
+func footprintsDailyPixels() map[Point]RGB {
+	return map[Point]RGB{
+		{1500, 300}: {132, 178, 175}, {1500, 700}: {132, 178, 175}, {20, 450}: {68, 92, 92},
+		{110, 62}: {52, 72, 74}, {410, 62}: {250, 212, 96},
+	}
+}
+
 func TestDefaultFingerprints(t *testing.T) {
 	profiles := defaults(t)
 	tests := []struct {
@@ -92,6 +99,7 @@ func TestDefaultFingerprints(t *testing.T) {
 		{"events", eventsPixels(), 0, 1},
 		{"shop", shopPixels(), 2, -1},
 		{"footprints", footprintsPixels(), 0, -1},
+		{"footprints", footprintsDailyPixels(), 1, -1},
 	}
 	for _, test := range tests {
 		t.Run(test.page, func(t *testing.T) {

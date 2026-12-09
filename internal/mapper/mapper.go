@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	tapDuration    = 55 * time.Millisecond
+	tapDuration    = 45 * time.Millisecond
 	longDelay      = 380 * time.Millisecond
 	shortLimit     = 380 * time.Millisecond
 	firstStepDelta = 4 * time.Millisecond
@@ -88,6 +88,12 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	backStarted := e.pressedAt["back"]
 	buttons["backLong"] = buttons["back"] && !backStarted.IsZero() && now.Sub(backStarted) >= longDelay
 	threshold := settings.TriggerThreshold
+	if buttons["zl"] {
+		buttons["lt"] = true
+	}
+	if buttons["zr"] {
+		buttons["rt"] = true
+	}
 	if value := triggerValue(pad.Triggers[0]); value > 0 && value >= threshold {
 		buttons["lt"] = true
 	}
@@ -133,7 +139,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	toolRing := false
 	if canMap {
 		for _, button := range physicalButtons {
-			if !buttons[button] || quick.Blocked[button] || e.consumedButtons[button] || (button == "lb" && overlayChord) {
+			if !buttons[button] || quick.Blocked[button] || e.consumedButtons[button] || (button == "lb" && (overlayChord || nav.Consumed&uinav.LB != 0)) {
 				continue
 			}
 			action := config.Binding(settings, baseLayer, button)
@@ -386,7 +392,7 @@ func (e *Engine) applyAction(button string, action model.Action, down, wasDown b
 }
 
 func (e *Engine) addPulse(action string, now time.Time) {
-	for _, key := range strings.Split(action, "+") {
+	for _, key := range strings.Split(config.CanonicalAction(action), "+") {
 		if key != "" && !isWheel(key) {
 			e.pulses[key] = now.Add(tapDuration)
 		}
@@ -394,7 +400,7 @@ func (e *Engine) addPulse(action string, now time.Time) {
 }
 
 func (e *Engine) addDesired(desired map[string]bool, action string) {
-	for _, key := range strings.Split(action, "+") {
+	for _, key := range strings.Split(config.CanonicalAction(action), "+") {
 		if key == "" || isWheel(key) {
 			continue
 		}

@@ -133,29 +133,47 @@ func sendWheelNative(delta int) error {
 	return send(event)
 }
 
-func sendNativeAction(action string, down bool) error {
-	if flags, data, ok := mouseActionFlags(action, down); ok {
-		var event nativeInput
-		event.typ = inputMouse
-		putUint32(event.union[:], mouseDataOffset, data)
-		putUint32(event.union[:], 12, flags)
-		return send(event)
-	}
-	scan, ok := config.ScanCodes[action]
+func buildMouseInput(action string, down bool) (nativeInput, bool) {
+	flags, data, ok := mouseActionFlags(config.CanonicalAction(action), down)
 	if !ok {
-		return fmt.Errorf("unknown input action %q", action)
+		return nativeInput{}, false
+	}
+	var event nativeInput
+	event.typ = inputMouse
+	putUint32(event.union[:], mouseDataOffset, data)
+	putUint32(event.union[:], 12, flags)
+	return event, true
+}
+
+func buildKeyboardInput(action string, down bool) (nativeInput, error) {
+	canonical := config.CanonicalAction(action)
+	scan, ok := config.ScanCodes[canonical]
+	if !ok {
+		return nativeInput{}, fmt.Errorf("unknown input action %q", action)
 	}
 	var event nativeInput
 	event.typ = inputKeyboard
+	putUint16(event.union[:], 0, config.VirtualKeys[canonical])
 	putUint16(event.union[:], 2, scan)
 	flags := uint32(keyScanCode)
-	if config.ExtendedScanCodes[action] {
+	if config.ExtendedScanCodes[canonical] {
 		flags |= keyExtended
 	}
 	if !down {
 		flags |= keyUp
 	}
 	putUint32(event.union[:], 4, flags)
+	return event, nil
+}
+
+func sendNativeAction(action string, down bool) error {
+	if event, ok := buildMouseInput(action, down); ok {
+		return send(event)
+	}
+	event, err := buildKeyboardInput(action, down)
+	if err != nil {
+		return err
+	}
 	return send(event)
 }
 

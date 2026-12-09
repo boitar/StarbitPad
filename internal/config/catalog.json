@@ -20,7 +20,7 @@
       "lb": {"key":"TAB","mode":"hold"}, "rb": {"key":"Q","mode":"tap"},
       "south": {"key":"SPACE","mode":"hold"}, "east": {"key":"ESC","mode":"tap"},
       "west": {"key":"F","mode":"hold"}, "north": {"key":"E","mode":"tap"},
-      "l3": {"key":"LCTRL","mode":"hold"}, "r3": {"key":"toggle_alt_cursor","mode":"tap"},
+      "l3": {"key":"LCTRL","mode":"tap"}, "r3": {"key":"toggle_alt_cursor","mode":"tap"},
       "dpadUp": {"key":"M","mode":"hold"}, "dpadDown": {"key":"Z","mode":"hold"},
       "dpadLeft": {"key":"WHEEL_UP","mode":"tap"}, "dpadRight": {"key":"WHEEL_DOWN","mode":"tap"},
       "back": {"key":"J","mode":"short"}, "backLong": {"key":"V","mode":"tap"}, "start": {"key":"ESC","mode":"tap"}

@@ -442,3 +442,111 @@ func TestLongPressAction(t *testing.T) {
 		t.Fatalf("long action did not activate: %+v", got)
 	}
 }
+
+type recordedEvent struct {
+	action string
+	down   bool
+}
+
+type recordingSink struct {
+	events []recordedEvent
+}
+
+func (s *recordingSink) SendAction(action string, down bool) error {
+	s.events = append(s.events, recordedEvent{action: action, down: down})
+	return nil
+}
+
+func (s *recordingSink) MoveMouse(_, _ int) error { return nil }
+func (s *recordingSink) SendWheel(_ int) error    { return nil }
+
+func TestL3SlowWalkTapPulse(t *testing.T) {
+	settings := config.Defaults()
+	if got := settings.Layers["base"]["l3"]; got.Key != "LCTRL" || got.Mode != "tap" {
+		t.Fatalf("default base.l3 = %+v, want LCTRL tap", got)
+	}
+	engine := NewEngine()
+	sink := &recordingSink{}
+	dispatcher := input.NewDispatcher(sink)
+	now := time.Unix(2000, 0)
+
+	// Press L3 -> immediate LCTRL down, auto-released after tapDuration (~45ms) even while L3 stays held.
+	down := engine.Step(model.GamepadState{Buttons: map[string]bool{"l3": true}}, settings, true, now)
+	if err := dispatcher.Apply(input.Frame{Actions: down.Events}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(down.Pressed, "LCTRL") {
+		t.Fatalf("L3 press did not trigger LCTRL down: %+v", down)
+	}
+	mid := engine.Step(model.GamepadState{Buttons: map[string]bool{"l3": true}}, settings, true, now.Add(20*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: mid.Events}); err != nil {
+		t.Fatal(err)
+	}
+	if len(mid.Events) != 0 {
+		t.Fatalf("LCTRL released too early at 20ms: %+v", mid)
+	}
+	up := engine.Step(model.GamepadState{Buttons: map[string]bool{"l3": true}}, settings, true, now.Add(50*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: up.Events}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(up.Released, "LCTRL") {
+		t.Fatalf("LCTRL tap did not auto-release after ~45ms: %+v", up)
+	}
+	// Release L3, then press L3 again to toggle back.
+	engine.Step(model.GamepadState{Buttons: map[string]bool{}}, settings, true, now.Add(80*time.Millisecond))
+	second := engine.Step(model.GamepadState{Buttons: map[string]bool{"l3": true}}, settings, true, now.Add(100*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: second.Events}); err != nil {
+		t.Fatal(err)
+	}
+	secondUp := engine.Step(model.GamepadState{Buttons: map[string]bool{}}, settings, true, now.Add(150*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: secondUp.Events}); err != nil {
+		t.Fatal(err)
+	}
+	want := []recordedEvent{
+		{action: "LCTRL", down: true},
+		{action: "LCTRL", down: false},
+		{action: "LCTRL", down: true},
+		{action: "LCTRL", down: false},
+	}
+	if !slices.Equal(sink.events, want) {
+		t.Fatalf("L3 slow-walk events = %+v, want %+v", sink.events, want)
+	}
+}
+
+func TestLTAnalogTriggerEndToEndMouseRight(t *testing.T) {
+	settings := config.Defaults()
+	engine := NewEngine()
+	sink := &recordingSink{}
+	dispatcher := input.NewDispatcher(sink)
+	now := time.Unix(2100, 0)
+
+	// Sweep LT analog trigger 0.0 -> 0.1 (below threshold) -> 0.8 (active) -> 0.8 (held) -> 0.0 (released).
+	samples := []float64{0.0, 0.1, 0.8, 0.8, 0.0}
+	for index, trigger := range samples {
+		out := engine.Step(model.GamepadState{Triggers: [2]float64{trigger, 0}}, settings, true, now.Add(time.Duration(index*4)*time.Millisecond))
+		if err := dispatcher.Apply(input.Frame{Actions: out.Events}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []recordedEvent{
+		{action: "MOUSE_RIGHT", down: true},
+		{action: "MOUSE_RIGHT", down: false},
+	}
+	if !slices.Equal(sink.events, want) {
+		t.Fatalf("LT analog trigger events = %+v, want %+v", sink.events, want)
+	}
+
+	// Digital ZL fallback (Switch 2 controllers) must also trigger LT -> MOUSE_RIGHT.
+	sink.events = nil
+	downZL := engine.Step(model.GamepadState{Buttons: map[string]bool{"zl": true}}, settings, true, now.Add(40*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: downZL.Events}); err != nil {
+		t.Fatal(err)
+	}
+	upZL := engine.Step(model.GamepadState{Buttons: map[string]bool{}}, settings, true, now.Add(60*time.Millisecond))
+	if err := dispatcher.Apply(input.Frame{Actions: upZL.Events}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sink.events, want) {
+		t.Fatalf("ZL digital trigger events = %+v, want %+v", sink.events, want)
+	}
+}

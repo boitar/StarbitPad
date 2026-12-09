@@ -112,11 +112,19 @@ func TestPhoneGridToDockAndScrollTarget(t *testing.T) {
 func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 	h := newHarness(t, footprintsPixels())
 	h.desktop.window.Client.Origin = Point{-100, 200}
+	// Permanent (0) -> RB -> Daily (1), then LB returns to Permanent (0), and LB/RB wrap both ways.
 	assertMove(t, h.press(RB), Point{395, 262}, true)
-	h.desktop.pixels[Point{110, 62}], h.desktop.pixels[Point{410, 62}] = RGB{68, 92, 92}, RGB{244, 200, 93}
+	h.desktop.pixels[Point{110, 62}], h.desktop.pixels[Point{410, 62}] = RGB{52, 72, 74}, RGB{250, 212, 96}
 	assertMove(t, h.press(LB), Point{100, 262}, true)
-	h.desktop.window.Cursor = Point{-2, 465}
-	assertMove(t, h.press(DPadDown), Point{-2, 545}, true)
+	h.desktop.pixels[Point{110, 62}], h.desktop.pixels[Point{410, 62}] = RGB{244, 200, 93}, RGB{52, 72, 74}
+	assertMove(t, h.press(LB), Point{395, 262}, true)
+	h.desktop.pixels[Point{110, 62}], h.desktop.pixels[Point{410, 62}] = RGB{52, 72, 74}, RGB{250, 212, 96}
+	assertMove(t, h.press(RB), Point{100, 262}, true)
+	h.desktop.pixels[Point{110, 62}], h.desktop.pixels[Point{410, 62}] = RGB{244, 200, 93}, RGB{52, 72, 74}
+
+	// Start near 01 (99, 262) in client space -> (-1, 462) in screen space; walk 02 -> 03 -> 04 -> cat_2..cat_6 linearly without stalling at 03.
+	h.desktop.window.Cursor = Point{-1, 462}
+	assertMove(t, h.press(DPadDown), Point{0, 549}, true) // 02 (100, 349)
 	captures, wheels := h.desktop.calls, 0
 	for range 100 {
 		result := h.step(Controls{RightY: 1}, 4*time.Millisecond)
@@ -136,12 +144,36 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 	if wheels < 2 || captures != h.desktop.calls {
 		t.Fatalf("wheels = %d, captures = %d (was %d)", wheels, h.desktop.calls, captures)
 	}
-	assertMove(t, h.press(DPadDown), Point{-2, 625}, true)
+	// Continuing down from 02 after scrolling must step cleanly through 03, 04, cat_2..cat_6 even on repeated page detections.
+	wantDown := []Point{
+		{0, 627},   // 03 (100, 427)
+		{1, 711},   // 04 (101, 511)
+		{16, 804},  // cat_2 (116, 604)
+		{18, 907},  // cat_3 (118, 707)
+		{18, 1012}, // cat_4 (118, 812)
+		{16, 1118}, // cat_5 (116, 918)
+		{18, 1222}, // cat_6 (118, 1022)
+	}
+	for _, want := range wantDown {
+		assertMove(t, h.press(DPadDown), want, true)
+	}
+	// Stepping up returns to cat_5 cleanly.
+	assertMove(t, h.press(DPadUp), Point{16, 1118}, true)
 }
 
 func TestShopTabsAndScrollTarget(t *testing.T) {
 	h := newHarness(t, shopPixels())
+	// shop starts on shop-3 (index 2): RB -> shop-4 (3), RB wraps -> shop-1 (0), LB wraps -> shop-4 (3), LB -> shop-3 (2).
 	assertMove(t, h.press(RB), Point{1086, 60}, true)
+	delete(h.desktop.pixels, Point{1002, 60})
+	h.desktop.pixels[Point{1086, 60}] = RGB{238, 200, 95}
+	assertMove(t, h.press(RB), Point{834, 60}, true)
+	delete(h.desktop.pixels, Point{1086, 60})
+	h.desktop.pixels[Point{834, 60}] = RGB{238, 200, 95}
+	assertMove(t, h.press(LB), Point{1086, 60}, true)
+	delete(h.desktop.pixels, Point{834, 60})
+	h.desktop.pixels[Point{1086, 60}] = RGB{238, 200, 95}
+	assertMove(t, h.press(LB), Point{1002, 60}, true)
 	captures := h.desktop.calls
 	for range 45 {
 		result := h.step(Controls{RightY: 1}, 4*time.Millisecond)

@@ -50,7 +50,7 @@ export function controlValues(settings: Pick<Settings, "cameraMode" | "cameraLev
 }
 
 export const defaultSettings: Settings = {
-  schemaVersion: 7, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
+  schemaVersion: 8, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
   cameraMode: "classic", cameraLevel: 5, cursorLevel: 5, cameraSensitivity: 3800, cursorSpeed: 2000, responseCurve: 1.45,
   autoCursorDetect: true, autoReleaseAltOnClick: true, verticalScale: .8, leftDeadzone: .22, rightDeadzone: .14,
   triggerThreshold: 45 / 255, invertY: false, vibration: false, globalTest: false, mappingEnabled: true, soundEnabled: true,

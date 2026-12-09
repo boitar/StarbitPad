@@ -548,7 +548,10 @@ func (c *Controller) applyOutput(out mapper.Output) {
 	if c.screenClickBusy {
 		return
 	}
-	c.setError(input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}))
+	if err := input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}); err != nil {
+		c.setError(err)
+		return
+	}
 	if out.ScreenClick != nil {
 		if !out.ScreenClick.Calibrated {
 			c.notify(input.ErrUncalibrated.Error())
@@ -580,9 +583,6 @@ func (c *Controller) applyOutput(out mapper.Output) {
 				c.notify("已返回我家。")
 			}
 		}(out.ScreenClick.ScreenPoint)
-	}
-	if err := input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}); err != nil {
-		c.setError(err)
 		return
 	}
 	c.setError(uinav.ApplyIntent(out.Navigation, input.DefaultDispatcher().Tap, input.SendWheel))
@@ -709,7 +709,7 @@ func (c *Controller) showMain() {
 }
 
 func (c *Controller) createWindows() {
-	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#08090b", StateKey: "main"})
+	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#11141D", StateKey: "main"})
 	c.hud = mygo.NewWindow(mygo.WindowOptions{Title: "操作提示", URL: "/?mode=hud", Width: 640, Height: 120, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.menu = mygo.NewWindow(mygo.WindowOptions{Title: "星海快捷菜单", URL: "/?mode=menu", Width: 1920, Height: 1080, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.main.OnClose(func(event *mygo.CloseEvent) {

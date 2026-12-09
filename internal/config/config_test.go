@@ -268,7 +268,7 @@ func TestCatalogBindingsAndLabelsMatchAcrossPresetsAndLayers(t *testing.T) {
 			"south": {Key: "SPACE", Mode: "hold"}, "east": {Key: "ESC", Mode: "tap"},
 			"west": {Key: "F", Mode: "hold"}, "north": {Key: "E", Mode: "tap"},
 			"ls": {Key: "WASD", Mode: "hold"}, "rs": {Key: "MOUSE_MOVE", Mode: "hold"},
-			"l3": {Key: "LCTRL", Mode: "hold"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
+			"l3": {Key: "LCTRL", Mode: "tap"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
 			"dpadUp": {Key: "M", Mode: "hold"}, "dpadDown": {Key: "Z", Mode: "hold"},
 			"dpadLeft": {Key: "WHEEL_UP", Mode: "tap"}, "dpadRight": {Key: "WHEEL_DOWN", Mode: "tap"},
 			"back": {Key: "J", Mode: "short"}, "start": {Key: "ESC", Mode: "tap"},
@@ -400,7 +400,7 @@ func TestDecodeMigratesOldLabelsAndCursorDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LCTRL" || got.Layers["base"]["l3"].Label != "" || got.Layers["base"]["lb"].Mode != "hold" {
+		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LCTRL" || got.Layers["base"]["l3"].Mode != "tap" || got.Layers["base"]["l3"].Label != "" || got.Layers["base"]["lb"].Mode != "hold" {
 			t.Errorf("old default profile was not repaired: %+v", got)
 		}
 	}
@@ -454,5 +454,25 @@ func TestCursorSpeedLimitsIncludeHighDPIRange(t *testing.T) {
 	settings.CursorSpeed = 6000.01
 	if err := Validate(settings); err == nil {
 		t.Fatal("cursor speed over 6000 was accepted")
+	}
+}
+
+func TestDecodeMigratesL3SlowWalkToTapAndNormalizesAliases(t *testing.T) {
+	legacy7, err := Decode([]byte(`{"schemaVersion":7,"profile":"PlayStation 习惯","layers":{"base":{"l3":{"key":"LCTRL","mode":"hold"},"lt":{"key":"MouseRight","mode":"hold"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l3 := legacy7.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "tap" {
+		t.Fatalf("schema 7 l3 was not migrated to tap: %+v", l3)
+	}
+	if lt := legacy7.Layers["base"]["lt"]; lt.Key != "MOUSE_RIGHT" || lt.Mode != "hold" {
+		t.Fatalf("MouseRight alias was not canonicalized: %+v", lt)
+	}
+	alias, err := Decode([]byte(`{"schemaVersion":7,"layers":{"base":{"l3":{"key":"LeftCtrl","mode":"hold"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l3 := alias.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "tap" {
+		t.Fatalf("LeftCtrl alias was not canonicalized and migrated: %+v", l3)
 	}
 }

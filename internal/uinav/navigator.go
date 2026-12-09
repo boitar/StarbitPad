@@ -195,7 +195,8 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 	} else if n.grid && n.manualArmed {
 		page = n.manual
 	}
-	if page != n.page {
+	samePage := page != nil && n.page != nil && page.ID == n.page.ID
+	if !samePage {
 		n.focus = nil
 		n.node = -1
 	}
@@ -239,6 +240,26 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 		return
 	}
 	client := decision.Window.Client
+	if page.LinearNodes {
+		if active < 0 {
+			if n.node >= 0 && n.node < len(targets) {
+				active = n.node
+			} else if page.ScrollRedirectX == 0 || inSidebar(decision.Window, page.ScrollRedirectX) {
+				active = nearest(targets, client, decision.Window.Cursor)
+			}
+		}
+		next := 0
+		if active >= 0 {
+			step := 1
+			if direction == Up || direction == Left {
+				step = -1
+			}
+			next = min(max(active+step, 0), len(targets)-1)
+		}
+		n.node = next
+		n.move(decision, targets[next], page.ClickOnMove)
+		return
+	}
 	if active < 0 {
 		if page.ScrollRedirectX > 0 && !inSidebar(decision.Window, page.ScrollRedirectX) {
 			active = n.node
