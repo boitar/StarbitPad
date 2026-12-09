@@ -1,0 +1,121 @@
+#app.v3-root { display: contents; }
+
+.offline-preview {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, var(--win-solid));
+  font-size: 11px;
+}
+.offline-preview[hidden] { display: none; }
+.topbar-right { gap: 6px; }
+.snapshot-layer {
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mapping-pill { white-space: nowrap; }
+.mapping-pill.paused { color: var(--ink-2); }
+.mapping-pill .led-dot { width: 6px; height: 6px; }
+.device-ecosystem { max-width: 110px; color: var(--ink-3); font-size: 10px; text-align: right; }
+.device-menu-empty {
+  padding: 12px 10px;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: center;
+}
+.menu-group-label {
+  padding: 6px 10px 3px;
+  color: var(--ink-3);
+  font-size: 10px;
+  letter-spacing: .02em;
+}
+.pad-empty {
+  max-width: 220px;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: center;
+}
+.pad-spot { cursor: pointer; }
+.pad-spot.pressed .spot-ring { opacity: 1; filter: drop-shadow(0 0 5px var(--accent)); }
+.pad-spot.hovered .spot-ring { opacity: 1; }
+.pad-spot.pressed > circle:not(.spot-ring),
+.pad-spot.pressed > rect:not(.spot-ring) { filter: url(#amberGlow); }
+.axis-pin .pin-key { color: var(--ink-3); }
+.axis-pin:hover .pin-key,
+.axis-pin.hovered .pin-key { color: var(--accent); }
+.pin-item.pressed { background: var(--accent-soft); border-color: var(--accent-line); }
+.pin-item.pressed .cap-3d { background: var(--keycap-active-bg); border-color: var(--accent-bright); color: var(--accent-ink); }
+.pin-item:disabled, .act-cell:disabled, .tactile-pill:disabled, .run-pill:disabled,
+input:disabled, .apple-switch:disabled, .anchor-dot:disabled, .sub-opt:disabled {
+  cursor: not-allowed;
+  opacity: .46;
+}
+.runtime-toast {
+  position: absolute;
+  z-index: 100;
+  right: 18px;
+  bottom: 16px;
+  max-width: min(420px, calc(100% - 36px));
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--ink-1);
+  background: var(--popover-bg);
+  box-shadow: var(--float-shadow);
+  font-size: 12px;
+}
+.ble-modal { width: min(460px, calc(100vw - 32px)); align-items: stretch; }
+.ble-modal h2 { font-size: 16px; text-align: center; }
+.ble-modal .ble-caption { text-align: center; }
+.ble-modal-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.ble-status { min-height: 22px; color: var(--ink-2); font-size: 12px; text-align: center; }
+.ble-device-list { display: grid; gap: 6px; max-height: 210px; overflow: auto; }
+.ble-device-row { min-height: 48px; padding: 8px 10px; }
+.ble-device-row > span { min-width: 0; }
+.ble-device-row b, .ble-device-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ble-device-row small { margin-top: 3px; color: var(--ink-3); font-family: var(--font-mono); font-size: 10px; }
+.ble-modal .connect-pill { cursor: pointer; }
+.hud-device-row { display: flex; align-items: center; gap: 9px; min-height: 20px; color: #f4f5f7; }
+.hud-device-row b { max-width: 210px; overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.hud-device-led { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #46c98b; box-shadow: 0 0 8px rgba(70,201,139,.65); }
+.hud-device-led.idle { background: rgba(255,255,255,.28); box-shadow: none; }
+.hud-layer-state { margin-left: auto; color: rgba(233,240,243,.68); font-family: var(--font-mono); font-size: 9px; white-space: nowrap; }
+.hud-layer-state.expanded { color: #ffe2a8; }
+.hud-layer-state.cursor { color: #a6d9ff; }
+.hud-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.hud-unit.active .hud-key { background: var(--keycap-active-bg); color: var(--accent-ink); box-shadow: var(--keycap-active-shadow); }
+.hud-unit .hud-key { position: static; min-width: 21px; height: 22px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--keycap-bg); box-shadow: var(--keycap-shadow); color: var(--ink-1); font-family: var(--font-mono); font-size: 10px; font-weight: 700; opacity: 1; }
+.hud-offline { position: fixed; z-index: 20; top: 5px; left: 5px; padding: 3px 6px; border: 1px solid rgba(235,154,62,.38); border-radius: 5px; color: #ffe2a8; background: rgba(18,18,20,.88); font: 9px var(--font-mono); }
+.hud-offline:empty { display: none; }
+html:has(body.hud-page), body.hud-page { width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; background: transparent !important; background-image: none !important; }
+body.hud-page #app { width: 100%; height: 100%; }
+.hud-viewport { display: flex; width: 100vw; height: 100vh; min-height: 0; align-items: flex-start; justify-content: flex-end; padding: 7px; background: transparent; }
+.hud-window { width: 100%; max-width: none; height: 100%; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.hud-window::before { display: none; }
+.hud-transparent-stage { display: flex; width: 100%; height: 100%; min-height: 0; flex: 1; align-items: stretch; justify-content: flex-start; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.hud-transparent-stage .hud-bar { position: relative; top: auto; right: auto; bottom: auto; left: auto; width: max-content; max-width: calc(100% - 8px); margin-left: 0; margin-right: 0; transform: none; }
+.hud-transparent-stage .hud-bar.pos-tl { align-self: flex-start; margin-right: auto; margin-left: 0; }
+.hud-transparent-stage .hud-bar.pos-tr { align-self: flex-start; margin-right: 0; margin-left: auto; }
+.hud-transparent-stage .hud-bar.pos-bl { align-self: flex-end; margin-right: auto; margin-left: 0; }
+.hud-transparent-stage .hud-bar.pos-bc { align-self: flex-end; margin-right: auto; margin-left: auto; }
+.hud-transparent-stage .hud-bar.pos-br { align-self: flex-end; margin-right: 0; margin-left: auto; }
+.hud-transparent-stage .hud-bar.expanded-grid { grid-template-columns: repeat(3, auto); }
+
+@media (max-width: 1080px) {
+  .topbar { padding-right: 10px; padding-left: 10px; }
+  .topbar-right { gap: 4px; }
+  .snapshot-layer { max-width: 90px; font-size: 9px; }
+  .mapping-pill { padding-right: 8px; padding-left: 8px; font-size: 10px; }
+}

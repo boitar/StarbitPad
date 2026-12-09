@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -19,25 +20,31 @@ import (
 
 const (
 	scanInterval       = 300 * time.Millisecond
-	readTimeout        = 120 * time.Millisecond
+	readInterval       = 4 * time.Millisecond
+	readTimeout        = readInterval
 	bulkReadTimeout    = 100
 	bulkWriteTimeout   = 1000
 	setupPresent       = 0x00000002
 	setupDeviceIntf    = 0x00000010
 	winUSBTransferTime = 3
+	devpropTypeGUID    = 0x0000000d
 
 	deviceGenericRead = 0x80000000
 	fileShareWrite    = 0x00000002
 	maxUSBInterface   = 256
 )
 
+var containerIDProperty = windows.DEVPROPKEY{
+	FmtID: windows.DEVPROPGUID{Data1: 0x8c7ed206, Data2: 0x3f8a, Data3: 0x4827, Data4: [8]byte{0xb3, 0xab, 0xae, 0x9e, 0x1f, 0xae, 0xfc, 0x6c}},
+	PID:   2,
+}
+
 var (
 	hidInterfaceClass    = windows.GUID{Data1: 0x4d1e55b2, Data2: 0xf16f, Data3: 0x11cf, Data4: [8]byte{0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}}
 	winUSBInterfaceClass = windows.GUID{Data1: 0xdee824ef, Data2: 0x729b, Data3: 0x4a0e, Data4: [8]byte{0x9c, 0x14, 0xb7, 0x11, 0x7d, 0x33, 0xa8, 0x17}}
-
-	setupAPI = windows.NewLazySystemDLL("setupapi.dll")
-	hidAPI   = windows.NewLazySystemDLL("hid.dll")
-	winUSB   = windows.NewLazySystemDLL("winusb.dll")
+	setupAPI             = windows.NewLazySystemDLL("setupapi.dll")
+	hidAPI               = windows.NewLazySystemDLL("hid.dll")
+	winUSB               = windows.NewLazySystemDLL("winusb.dll")
 
 	setupGetClassDevs         = setupAPI.NewProc("SetupDiGetClassDevsW")
 	setupEnumDeviceInterfaces = setupAPI.NewProc("SetupDiEnumDeviceInterfaces")
@@ -45,12 +52,14 @@ var (
 	setupDestroyInfoList      = setupAPI.NewProc("SetupDiDestroyDeviceInfoList")
 	setupGetDeviceInstanceID  = setupAPI.NewProc("SetupDiGetDeviceInstanceIdW")
 	setupGetDeviceProperty    = setupAPI.NewProc("SetupDiGetDeviceRegistryPropertyW")
+	setupGetDevicePropertyW   = setupAPI.NewProc("SetupDiGetDevicePropertyW")
 	hidGetProductString       = hidAPI.NewProc("HidD_GetProductString")
 	winUSBInitialize          = winUSB.NewProc("WinUsb_Initialize")
 	winUSBFree                = winUSB.NewProc("WinUsb_Free")
 	winUSBGetInterface        = winUSB.NewProc("WinUsb_QueryInterfaceSettings")
 	winUSBGetPipe             = winUSB.NewProc("WinUsb_QueryPipe")
 	winUSBSetPipePolicy       = winUSB.NewProc("WinUsb_SetPipePolicy")
+	winUSBAbortPipe           = winUSB.NewProc("WinUsb_AbortPipe")
 	winUSBRead                = winUSB.NewProc("WinUsb_ReadPipe")
 	winUSBWrite               = winUSB.NewProc("WinUsb_WritePipe")
 )
@@ -69,11 +78,6 @@ type deviceInfoData struct {
 	Reserved  uintptr
 }
 
-type interfaceDetailData struct {
-	Size uint32
-	Path uint16
-}
-
 type usbInterfaceDescriptor struct {
 	Length            byte
 	DescriptorType    byte
@@ -87,7 +91,7 @@ type usbInterfaceDescriptor struct {
 }
 
 type usbPipeInfo struct {
-	PipeType          byte
+	PipeType          uint32
 	PipeID            byte
 	MaximumPacketSize uint16
 	Interval          byte
@@ -102,7 +106,6 @@ type endpoint struct {
 type devicePair struct {
 	hid  endpoint
 	bulk string
-	key  string
 }
 
 type connectedDevice struct {
@@ -126,8 +129,10 @@ func (b *Backend) run(ctx context.Context) {
 	defer close(b.done)
 	devices := make(map[string]*connectedDevice)
 	failedAt := make(map[string]time.Time)
-	ticker := time.NewTicker(scanInterval)
-	defer ticker.Stop()
+	scanTicker := time.NewTicker(scanInterval)
+	readTicker := time.NewTicker(readInterval)
+	defer scanTicker.Stop()
+	defer readTicker.Stop()
 	defer func() {
 		for id, device := range devices {
 			device.close()
@@ -135,69 +140,74 @@ func (b *Backend) run(ctx context.Context) {
 		}
 	}()
 
+	scanDevices(b, devices, failedAt)
 	for {
-		pairs, err := enumeratePairs()
-		if err != nil {
-			b.setError(err)
-		} else {
-			b.clearError()
-			present := make(map[string]devicePair, len(pairs))
-			for id, pair := range pairs {
-				present[id] = pair
-			}
-			for id, device := range devices {
-				if _, ok := present[id]; ok {
-					continue
-				}
-				device.close()
-				delete(devices, id)
-				delete(failedAt, id)
-				b.removeDevice(id)
-			}
-			for id, pair := range present {
-				if _, ok := devices[id]; ok {
-					continue
-				}
-				if lastFailure := failedAt[id]; time.Since(lastFailure) < time.Second {
-					continue
-				}
-				device, openErr := openDevice(pair)
-				if openErr != nil {
-					failedAt[id] = time.Now()
-					b.setError(fmt.Errorf("初始化 USB 接口失败（%04x）：%w", pair.hid.product, openErr))
-					continue
-				}
-				delete(failedAt, id)
-				devices[id] = device
-				b.publishDevice(model.Device{ID: id, Name: pair.hid.name, Ecosystem: "switch2"})
-			}
-			for id, device := range devices {
-				report, timedOut, readErr := device.readReport()
-				if readErr != nil {
-					device.close()
-					delete(devices, id)
-					failedAt[id] = time.Now()
-					b.removeDevice(id)
-					b.setError(fmt.Errorf("读取 HID 报文失败：%w", readErr))
-					continue
-				}
-				if timedOut {
-					continue
-				}
-				state, decodeErr := decodeReport(id, device.info.name, device.info.product, report)
-				if decodeErr != nil {
-					b.setError(decodeErr)
-					continue
-				}
-				b.publishState(state)
-			}
-		}
-
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-scanTicker.C:
+			scanDevices(b, devices, failedAt)
+		case <-readTicker.C:
+			readDevices(b, devices, failedAt)
 		}
+	}
+}
+
+func scanDevices(b *Backend, devices map[string]*connectedDevice, failedAt map[string]time.Time) {
+	pairs, err := enumeratePairs()
+	if err != nil {
+		b.setError(err)
+		return
+	}
+	b.clearError()
+	for id, device := range devices {
+		if _, ok := pairs[id]; ok {
+			continue
+		}
+		device.close()
+		delete(devices, id)
+		delete(failedAt, id)
+		b.removeDevice(id)
+	}
+	for id, pair := range pairs {
+		if _, ok := devices[id]; ok {
+			continue
+		}
+		if lastFailure := failedAt[id]; time.Since(lastFailure) < time.Second {
+			continue
+		}
+		device, openErr := openDevice(pair)
+		if openErr != nil {
+			failedAt[id] = time.Now()
+			b.setError(fmt.Errorf("初始化 USB 接口失败（%04x）：%w", pair.hid.product, openErr))
+			continue
+		}
+		delete(failedAt, id)
+		devices[id] = device
+		b.publishDevice(model.Device{ID: id, Name: device.info.name, Ecosystem: "switch2"})
+	}
+}
+
+func readDevices(b *Backend, devices map[string]*connectedDevice, failedAt map[string]time.Time) {
+	for id, device := range devices {
+		report, timedOut, readErr := device.readReport()
+		if readErr != nil {
+			device.close()
+			delete(devices, id)
+			failedAt[id] = time.Now()
+			b.removeDevice(id)
+			b.setError(fmt.Errorf("读取 HID 报文失败：%w", readErr))
+			continue
+		}
+		if timedOut {
+			continue
+		}
+		state, decodeErr := decodeReport(id, device.info.name, device.info.product, report)
+		if decodeErr != nil {
+			b.setError(decodeErr)
+			continue
+		}
+		b.publishState(state)
 	}
 }
 
@@ -210,21 +220,21 @@ func enumeratePairs() (map[string]devicePair, error) {
 	if err != nil {
 		return nil, fmt.Errorf("枚举 WinUSB 接口失败：%w", err)
 	}
-	bulkByKey := make(map[string]string, len(bulkEndpoints))
+	bulkByContainer := make(map[windows.GUID]string, len(bulkEndpoints))
 	for _, item := range bulkEndpoints {
 		product, ok := productFromInstance(item.instance)
-		if !ok || !supportsProduct(product) || interfaceNumber(item.instance) != 1 {
+		if !ok || !supportsProduct(product) || interfaceNumber(item.instance) != 1 || !item.hasContainerID {
 			continue
 		}
-		bulkByKey[interfacePairKey(item.path)] = item.path
+		bulkByContainer[item.containerID] = item.path
 	}
 	pairs := make(map[string]devicePair)
 	for _, item := range hidEndpoints {
 		product, ok := productFromInstance(item.instance)
-		if !ok || !supportsProduct(product) || interfaceNumber(item.instance) != 0 {
+		if !ok || !supportsProduct(product) || interfaceNumber(item.instance) != 0 || !item.hasContainerID {
 			continue
 		}
-		bulkPath, ok := bulkByKey[interfacePairKey(item.path)]
+		bulkPath, ok := bulkByContainer[item.containerID]
 		if !ok {
 			continue
 		}
@@ -236,16 +246,31 @@ func enumeratePairs() (map[string]devicePair, error) {
 		pairs[id] = devicePair{
 			hid:  endpoint{path: item.path, name: name, product: product},
 			bulk: bulkPath,
-			key:  interfacePairKey(item.path),
 		}
 	}
 	return pairs, nil
 }
 
+// Probe enumerates matching HID and WinUSB interfaces without opening either one.
+func Probe() ([]model.Device, error) {
+	pairs, err := enumeratePairs()
+	if err != nil {
+		return nil, err
+	}
+	devices := make([]model.Device, 0, len(pairs))
+	for id, pair := range pairs {
+		devices = append(devices, model.Device{ID: id, Name: pair.hid.name, Ecosystem: "switch2"})
+	}
+	sort.Slice(devices, func(i, j int) bool { return devices[i].ID < devices[j].ID })
+	return devices, nil
+}
+
 type enumeratedInterface struct {
-	path     string
-	instance string
-	name     string
+	path           string
+	instance       string
+	name           string
+	containerID    windows.GUID
+	hasContainerID bool
 }
 
 func enumerateInterfaces(class *windows.GUID) ([]enumeratedInterface, error) {
@@ -267,7 +292,7 @@ func enumerateInterfaces(class *windows.GUID) ([]enumeratedInterface, error) {
 			if enumErr == windows.ERROR_NO_MORE_ITEMS {
 				break
 			}
-			return result, fmt.Errorf("SetupDiEnumDeviceInterfaces: %w", enumErr)
+			return result, fmt.Errorf("SetupDiEnumDeviceInterfaces: %w", nonzeroError(enumErr))
 		}
 
 		var required uint32
@@ -294,8 +319,8 @@ func enumerateInterfaces(class *windows.GUID) ([]enumeratedInterface, error) {
 			return result, fmt.Errorf("SetupDiGetDeviceInterfaceDetailW: %w", nonzeroError(detailErr))
 		}
 		pathOffset := 4
-		if unsafe.Sizeof(uintptr(0)) == 8 {
-			pathOffset = 8
+		if len(buffer) < pathOffset+2 {
+			continue
 		}
 		path := windows.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&buffer[pathOffset])), (len(buffer)-pathOffset)/2))
 		instance, instanceErr := instanceID(set, &info)
@@ -306,7 +331,11 @@ func enumerateInterfaces(class *windows.GUID) ([]enumeratedInterface, error) {
 		if name == "" {
 			name = deviceProperty(set, &info, 0x00000000)
 		}
-		result = append(result, enumeratedInterface{path: path, instance: instance, name: name})
+		containerID, hasContainerID := deviceContainerID(set, &info)
+		result = append(result, enumeratedInterface{
+			path: path, instance: instance, name: name,
+			containerID: containerID, hasContainerID: hasContainerID,
+		})
 	}
 	return result, nil
 }
@@ -339,9 +368,21 @@ func deviceProperty(set uintptr, info *deviceInfoData, property uint32) string {
 	return windows.UTF16ToString(buffer)
 }
 
+func deviceContainerID(set uintptr, info *deviceInfoData) (windows.GUID, bool) {
+	var containerID windows.GUID
+	var propertyType uint32
+	var required uint32
+	ok, _, _ := setupGetDevicePropertyW.Call(
+		set, uintptr(unsafe.Pointer(info)), uintptr(unsafe.Pointer(&containerIDProperty)),
+		uintptr(unsafe.Pointer(&propertyType)), uintptr(unsafe.Pointer(&containerID)),
+		unsafe.Sizeof(containerID), uintptr(unsafe.Pointer(&required)), 0,
+	)
+	return containerID, ok != 0 && propertyType == devpropTypeGUID
+}
+
 func productFromInstance(instance string) (uint16, bool) {
 	upper := strings.ToUpper(instance)
-	if !strings.Contains(upper, "VID_057E") {
+	if !strings.Contains(upper, fmt.Sprintf("VID_%04X", vendorID)) {
 		return 0, false
 	}
 	marker := strings.Index(upper, "PID_")
@@ -382,17 +423,6 @@ func interfaceNumber(instance string) int {
 		}
 	}
 	return number
-}
-
-func interfacePairKey(path string) string {
-	key := strings.ToLower(path)
-	if marker := strings.LastIndex(key, "#{"); marker >= 0 {
-		key = key[:marker]
-	}
-	key = strings.Replace(key, "\\hid#", "\\usb#", 1)
-	key = strings.Replace(key, "&mi_00", "&mi_xx", 1)
-	key = strings.Replace(key, "&mi_01", "&mi_xx", 1)
-	return key
 }
 
 func openDevice(pair devicePair) (*connectedDevice, error) {
@@ -448,7 +478,7 @@ func (d *connectedDevice) openWinUSB(path string) error {
 	file, err := windows.CreateFile(
 		pathPointer, windows.GENERIC_READ|windows.GENERIC_WRITE,
 		windows.FILE_SHARE_READ|fileShareWrite, nil, windows.OPEN_EXISTING,
-		windows.FILE_ATTRIBUTE_NORMAL, 0,
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OVERLAPPED, 0,
 	)
 	if err != nil {
 		return err
@@ -574,17 +604,18 @@ func (d *connectedDevice) readReport() ([]byte, bool, error) {
 		return nil, false, err
 	}
 	wait, waitErr := windows.WaitForSingleObject(d.readEvent, uint32(readTimeout/time.Millisecond))
-	if waitErr != nil {
+	if waitErr != nil || wait != uint32(windows.WAIT_OBJECT_0) {
 		_ = windows.CancelIoEx(d.hid, &overlapped)
-		return nil, false, waitErr
-	}
-	if wait == uint32(windows.WAIT_TIMEOUT) {
-		_ = windows.CancelIoEx(d.hid, &overlapped)
-		_ = windows.GetOverlappedResult(d.hid, &overlapped, &read, true)
-		return nil, true, nil
-	}
-	if wait != uint32(windows.WAIT_OBJECT_0) {
-		_ = windows.CancelIoEx(d.hid, &overlapped)
+		completionErr := windows.GetOverlappedResult(d.hid, &overlapped, &read, true)
+		if waitErr != nil {
+			return nil, false, waitErr
+		}
+		if completionErr == nil {
+			return buffer[:read], false, nil
+		}
+		if wait == uint32(windows.WAIT_TIMEOUT) && errors.Is(completionErr, windows.ERROR_OPERATION_ABORTED) {
+			return nil, true, nil
+		}
 		return nil, false, fmt.Errorf("等待 HID 报文失败：状态 %#x", wait)
 	}
 	if err := windows.GetOverlappedResult(d.hid, &overlapped, &read, false); err != nil {

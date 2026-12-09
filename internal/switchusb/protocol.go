@@ -11,8 +11,8 @@ import (
 const (
 	vendorID         = 0x057e
 	productPro       = 0x2069
-	productLeft      = 0x2066
-	productRight     = 0x2067
+	productLeft      = 0x2067
+	productRight     = 0x2066
 	productGamepad   = 0x2073
 	inputReportBytes = 64
 )
@@ -88,7 +88,7 @@ func decodeReport(id, name string, product uint16, report []byte) (model.Gamepad
 		buttons["dpadRight"] = report[7]&0x04 != 0
 		buttons["dpadLeft"] = report[7]&0x08 != 0
 		leftX, leftY := decodeStick(report[11], report[12], report[13])
-		axes[0], axes[1] = normalizeStick(leftX), -normalizeStick(leftY)
+		axes[0], axes[1] = normalizeStick(leftX), normalizeStick(leftY)
 		triggers[0] = boolFloat(buttons["zl"])
 	case productRight:
 		decodeFaceButtons(buttons, report[5])
@@ -100,10 +100,12 @@ func decodeReport(id, name string, product uint16, report []byte) (model.Gamepad
 		buttons["zr"] = report[5]&0x80 != 0
 		buttons["paddleR"] = report[8]&0x01 != 0
 		rightX, rightY := decodeStick(report[14], report[15], report[16])
-		axes[2], axes[3] = normalizeStick(rightX), -normalizeStick(rightY)
+		axes[2], axes[3] = normalizeStick(rightX), normalizeStick(rightY)
 		triggers[1] = boolFloat(buttons["zr"])
 	}
 
+	buttons["guide"], buttons["misc1"] = buttons["home"], buttons["capture"]
+	buttons["paddleLeft1"], buttons["paddleRight1"] = buttons["paddleL"], buttons["paddleR"]
 	return model.GamepadState{
 		ID: id, Name: name, Ecosystem: "switch2",
 		Axes: axes, Triggers: triggers, Buttons: buttons,
@@ -136,8 +138,8 @@ func decodeBothSticks(report []byte) [4]float64 {
 	leftX, leftY := decodeStick(report[11], report[12], report[13])
 	rightX, rightY := decodeStick(report[14], report[15], report[16])
 	return [4]float64{
-		normalizeStick(leftX), -normalizeStick(leftY),
-		normalizeStick(rightX), -normalizeStick(rightY),
+		normalizeStick(leftX), normalizeStick(leftY),
+		normalizeStick(rightX), normalizeStick(rightY),
 	}
 }
 

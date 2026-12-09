@@ -1,0 +1,4 @@
+* text=auto eol=lf
+design-ref/index.html -text
+resources/licenses/SDL3.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+resources/licenses/libusb.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol

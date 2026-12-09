@@ -1,0 +1,5 @@
+libusb 1.0.29 — Windows x64 MinGW64 shared library, distributed unmodified.
+License: GNU Lesser General Public License, version 2.1 or later.
+Corresponding source: https://github.com/libusb/libusb/releases/download/v1.0.29/libusb-1.0.29.tar.bz2
+Official binary distribution: https://github.com/libusb/libusb/releases/download/v1.0.29/libusb-1.0.29.7z
+The companion DLL can be replaced with an ABI-compatible libusb build.

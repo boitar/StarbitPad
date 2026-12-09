@@ -1,0 +1,2873 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星布谷地 · 手柄助手</title>
+  <style>
+    /* ==========================================================================
+       Petit Planet Gamepad Utility v3.0 — Industrial Studio Craft Edition
+       Minimal word count + Apple / Teenage Engineering / PS Accessories tactile
+       materials: machined bezels, recessed tracks, raised pills, 3D sculpted SVG.
+       ========================================================================== */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --r-win: 18px;
+      --r-card: 14px;
+      --r-pill: 9px;
+      --r-cap: 6px;
+    }
+
+    /* Dark Theme — Anodized Space Titanium & Warm Starsea Gold */
+    [data-theme="dark"] {
+      --desk-bg: #08090b;
+      --desk-glow: radial-gradient(70% 55% at 50% 45%, #15171d 0%, #08090b 100%);
+
+      --win-bg: linear-gradient(180deg, #17191e 0%, #111216 100%);
+      --win-solid: #141519;
+      --topbar-bg: rgba(24, 26, 31, 0.78);
+      --stage-spotlight: radial-gradient(46% 42% at 50% 47%, rgba(255, 246, 230, 0.068) 0%, rgba(210, 220, 240, 0.022) 48%, transparent 80%);
+
+      --track-bg: #0b0c0f;
+      --track-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.055);
+
+      --pill-raised: linear-gradient(180deg, #2d3038 0%, #212329 100%);
+      --pill-raised-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.35);
+
+      --ctrl-bg: linear-gradient(180deg, #23252c 0%, #1a1c21 100%);
+      --ctrl-hover: linear-gradient(180deg, #2b2e37 0%, #202329 100%);
+      --ctrl-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 5px rgba(0, 0, 0, 0.38);
+
+      --keycap-bg: linear-gradient(180deg, #2f323b 0%, #202229 100%);
+      --keycap-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.17), 0 2px 0 #0c0d10, 0 3px 6px rgba(0, 0, 0, 0.48);
+      --keycap-active-bg: linear-gradient(180deg, #f3be68 0%, #d89535 100%);
+      --keycap-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 0 #8c5912, 0 4px 12px rgba(229, 169, 76, 0.35);
+
+      --panel-recessed: linear-gradient(180deg, #0d0e12 0%, #121419 100%);
+      --panel-recessed-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.06);
+
+      --drawer-bg: rgba(24, 26, 32, 0.84);
+      --popover-bg: rgba(25, 27, 33, 0.92);
+
+      --line: rgba(255, 255, 255, 0.075);
+      --line-strong: rgba(255, 255, 255, 0.14);
+      --win-rim: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+      --ink-1: #f4f5f7;
+      --ink-2: #a9aeb8;
+      --ink-3: #686d78;
+
+      --accent: #e8ac4e;
+      --accent-bright: #f7c873;
+      --accent-ink: #191206;
+      --accent-soft: rgba(232, 172, 78, 0.14);
+      --accent-line: rgba(232, 172, 78, 0.45);
+
+      --ok: #46c98b;
+      --ok-bg: linear-gradient(180deg, rgba(70, 201, 139, 0.18) 0%, rgba(70, 201, 139, 0.1) 100%);
+      --ok-line: rgba(70, 201, 139, 0.32);
+      --warn: #eb9a3e;
+
+      --win-shadow: 0 36px 90px rgba(0, 0, 0, 0.75), 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      --float-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+      --leader-idle: rgba(255, 255, 255, 0.16);
+      --contact-shadow-opacity: 0.72;
+    }
+
+    /* Light Theme — Anodized Silver Studio & Porcelain Keycaps */
+    [data-theme="light"] {
+      --desk-bg: #dcdad4;
+      --desk-glow: radial-gradient(70% 55% at 50% 45%, #ebe9e4 0%, #d4d1ca 100%);
+
+      --win-bg: linear-gradient(180deg, #faf9f6 0%, #efede8 100%);
+      --win-solid: #f4f2ed;
+      --topbar-bg: rgba(248, 247, 243, 0.82);
+      --stage-spotlight: radial-gradient(46% 42% at 50% 47%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.2) 55%, transparent 82%);
+
+      --track-bg: #e2dfd8;
+      --track-shadow: inset 0 1.5px 3px rgba(25, 23, 19, 0.14), 0 1px 0 rgba(255, 255, 255, 0.85);
+
+      --pill-raised: linear-gradient(180deg, #ffffff 0%, #f4f2ed 100%);
+      --pill-raised-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(25, 23, 19, 0.12), 0 0 0 1px rgba(25, 23, 19, 0.06);
+
+      --ctrl-bg: linear-gradient(180deg, #ffffff 0%, #f2f0ea 100%);
+      --ctrl-hover: linear-gradient(180deg, #ffffff 0%, #eae6de 100%);
+      --ctrl-shadow: inset 0 1px 0 #ffffff, 0 1px 3px rgba(25, 23, 19, 0.08);
+
+      --keycap-bg: linear-gradient(180deg, #ffffff 0%, #ece9e1 100%);
+      --keycap-shadow: inset 0 1px 0 #ffffff, 0 2px 0 #c9c4b9, 0 3px 6px rgba(25, 23, 19, 0.12);
+      --keycap-active-bg: linear-gradient(180deg, #e59e38 0%, #c67d17 100%);
+      --keycap-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 0 #8d5509, 0 4px 10px rgba(198, 125, 23, 0.28);
+
+      --panel-recessed: linear-gradient(180deg, #e7e4dd 0%, #eeece6 100%);
+      --panel-recessed-shadow: inset 0 2px 6px rgba(25, 23, 19, 0.1), 0 1px 0 #ffffff;
+
+      --drawer-bg: rgba(250, 249, 246, 0.88);
+      --popover-bg: rgba(255, 255, 255, 0.95);
+
+      --line: rgba(28, 25, 20, 0.08);
+      --line-strong: rgba(28, 25, 20, 0.15);
+      --win-rim: inset 0 1px 0 #ffffff;
+
+      --ink-1: #181715;
+      --ink-2: #57544e;
+      --ink-3: #8c877e;
+
+      --accent: #c47b14;
+      --accent-bright: #d98e22;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(196, 123, 20, 0.11);
+      --accent-line: rgba(196, 123, 20, 0.38);
+
+      --ok: #12824c;
+      --ok-bg: linear-gradient(180deg, rgba(18, 130, 76, 0.14) 0%, rgba(18, 130, 76, 0.08) 100%);
+      --ok-line: rgba(18, 130, 76, 0.28);
+      --warn: #c0650e;
+
+      --win-shadow: 0 30px 70px rgba(28, 25, 20, 0.16), 0 6px 18px rgba(28, 25, 20, 0.07), 0 0 0 1px rgba(28, 25, 20, 0.08);
+      --float-shadow: 0 18px 40px rgba(28, 25, 20, 0.16), inset 0 1px 0 #ffffff;
+
+      --leader-idle: rgba(28, 25, 20, 0.18);
+      --contact-shadow-opacity: 0.24;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--ink-1);
+      background: var(--desk-bg);
+      background-image: var(--desk-glow);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    button, input {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       Machined Anodized Window Shell (1080 x 690)
+       ========================================================================== */
+    .viewport {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .window {
+      width: 1080px;
+      max-width: 100%;
+      height: 690px;
+      background: var(--win-bg);
+      border-radius: var(--r-win);
+      box-shadow: var(--win-shadow), var(--win-rim);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Micro-anodized 1.8% metallic grain overlay to eliminate flat digital banding */
+    .window::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.022;
+      z-index: 1;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ==========================================================================
+       Single 50px Precision Topbar
+       ========================================================================== */
+    .topbar {
+      height: 50px;
+      min-height: 50px;
+      padding: 0 18px;
+      background: var(--topbar-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--line);
+      box-shadow: var(--win-rim);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      z-index: 30;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      position: relative;
+    }
+
+    .topbar-center {
+      display: flex;
+      justify-content: center;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      position: relative;
+    }
+
+    /* Tactile Metallic Capsule Button */
+    .tactile-pill {
+      height: 31px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--ctrl-shadow);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+      transition: background 140ms var(--ease), transform 100ms var(--ease), border-color 140ms var(--ease);
+    }
+    .tactile-pill:hover {
+      background: var(--ctrl-hover);
+    }
+    .tactile-pill:active {
+      transform: translateY(0.5px);
+    }
+    .tactile-pill.active {
+      border-color: var(--accent-line);
+      color: var(--accent);
+    }
+
+    .led-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+      flex-shrink: 0;
+    }
+    .led-dot.paused {
+      background: var(--warn);
+      box-shadow: 0 0 8px var(--warn);
+    }
+
+    /* Recessed Milled Track + Raised Tactile Segmented Tabs */
+    .recessed-tabs {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--track-bg);
+      box-shadow: var(--track-shadow);
+      gap: 2px;
+    }
+
+    .seg-tab {
+      height: 27px;
+      padding: 0 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: color 140ms var(--ease), background 140ms var(--ease);
+      white-space: nowrap;
+    }
+    .seg-tab:hover {
+      color: var(--ink-1);
+    }
+    .seg-tab.active {
+      background: var(--pill-raised);
+      color: var(--ink-1);
+      box-shadow: var(--pill-raised-shadow);
+    }
+
+    .icon-btn {
+      width: 31px;
+      height: 31px;
+      border-radius: 9px;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--line);
+      box-shadow: var(--ctrl-shadow);
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+      transition: all 140ms var(--ease);
+    }
+    .icon-btn:hover {
+      background: var(--ctrl-hover);
+      color: var(--ink-1);
+      border-color: var(--line-strong);
+    }
+    .icon-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 12px rgba(232, 172, 78, 0.16);
+    }
+
+    .run-pill {
+      height: 31px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 140ms var(--ease);
+    }
+    .run-pill.paused {
+      background: rgba(235, 154, 62, 0.14);
+      border-color: rgba(235, 154, 62, 0.36);
+      color: var(--warn);
+    }
+
+    /* Frosted Glass Popovers */
+    .popover {
+      position: absolute;
+      top: 40px;
+      min-width: 224px;
+      padding: 6px;
+      border-radius: var(--r-card);
+      background: var(--popover-bg);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--float-shadow);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 60;
+    }
+    .popover.open {
+      display: flex;
+    }
+    .popover.left { left: 0; }
+    .popover.right { right: 0; }
+
+    .menu-item {
+      height: 33px;
+      padding: 0 11px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--ink-1);
+      text-align: left;
+      transition: background 120ms var(--ease);
+    }
+    .menu-item:hover {
+      background: rgba(128, 128, 140, 0.14);
+    }
+    .menu-item.selected {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .menu-sep {
+      height: 1px;
+      background: var(--line);
+      margin: 4px 6px;
+    }
+    .menu-sub-row {
+      padding: 4px 10px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+
+    /* ==========================================================================
+       Screen Containers & Sub-controls
+       ========================================================================== */
+    .screen {
+      flex: 1;
+      display: none;
+      position: relative;
+      min-height: 0;
+      z-index: 2;
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    .sub-seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--track-bg);
+      box-shadow: var(--track-shadow);
+      gap: 2px;
+    }
+    .sub-opt {
+      height: 25px;
+      padding: 0 13px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all 140ms var(--ease);
+      white-space: nowrap;
+    }
+    .sub-opt:hover {
+      color: var(--ink-1);
+    }
+    .sub-opt.active {
+      background: var(--pill-raised);
+      color: var(--ink-1);
+      box-shadow: var(--pill-raised-shadow);
+    }
+
+    /* ==========================================================================
+       SCREEN 1: Buttons — Studio Spotlight + 3D Sculpted Controller + Tactile Keycaps
+       ========================================================================== */
+    #screen-keys {
+      flex-direction: column;
+      padding: 18px 34px 20px;
+      justify-content: space-between;
+      background-image: var(--stage-spotlight);
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 5;
+    }
+
+    .stage-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+
+    .pad-arena {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 164px 1fr 164px;
+      align-items: center;
+      max-width: 940px;
+      width: 100%;
+      margin: 0 auto;
+      gap: 4px;
+    }
+
+    .pin-col {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      z-index: 4;
+    }
+    .pin-col.left { align-items: flex-end; }
+    .pin-col.right { align-items: flex-start; }
+
+    /* Tactile 3D Keycap Callout Row */
+    .pin-item {
+      height: 33px;
+      padding: 0 9px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 140ms var(--ease);
+      white-space: nowrap;
+    }
+    .pin-col.left .pin-item {
+      flex-direction: row-reverse;
+    }
+    .pin-item:hover,
+    .pin-item.hovered {
+      background: rgba(128, 132, 145, 0.1);
+      border-color: var(--line-strong);
+    }
+    .pin-item.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    /* Physical 3D Micro-Sculpted Keycap Badge */
+    .cap-3d {
+      min-width: 25px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: var(--r-cap);
+      background: var(--keycap-bg);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--keycap-shadow);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: all 140ms var(--ease);
+    }
+    .pin-item:hover .cap-3d,
+    .pin-item.hovered .cap-3d {
+      border-color: var(--accent-line);
+      color: var(--accent-bright);
+    }
+    .pin-item.selected .cap-3d {
+      background: var(--keycap-active-bg);
+      border-color: var(--accent-bright);
+      box-shadow: var(--keycap-active-shadow);
+      color: var(--accent-ink);
+    }
+
+    .pin-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pin-col.left .pin-label {
+      flex-direction: row-reverse;
+    }
+    .pin-act {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-1);
+      letter-spacing: 0.01em;
+    }
+    .pin-key {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(128, 132, 145, 0.11);
+      color: var(--ink-2);
+      transition: color 140ms var(--ease), background 140ms var(--ease);
+    }
+    .pin-item:hover .pin-key,
+    .pin-item.hovered .pin-key,
+    .pin-item.selected .pin-key {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Central 3D Controller SVG Viewport */
+    .pad-svg-box {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .pad-svg {
+      width: 100%;
+      max-width: 596px;
+      height: auto;
+      overflow: visible;
+    }
+
+    .pad-spot {
+      cursor: pointer;
+    }
+    .pad-spot .spot-ring {
+      opacity: 0;
+      transition: opacity 150ms var(--ease);
+    }
+    .pad-spot:hover .spot-ring,
+    .pad-spot.hovered .spot-ring,
+    .pad-spot.selected .spot-ring {
+      opacity: 1;
+    }
+
+    /* Optional Back Paddles Row */
+    .stage-footer {
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .paddles-strip {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--track-bg);
+      box-shadow: var(--track-shadow);
+    }
+    .paddles-strip.visible {
+      display: inline-flex;
+    }
+
+    /* Slide-Over Frosted Glass Key Editor Drawer */
+    .drawer-scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.24);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease);
+      z-index: 35;
+    }
+    .drawer-scrim.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .key-drawer {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: 284px;
+      border-radius: var(--r-card);
+      background: var(--drawer-bg);
+      backdrop-filter: blur(28px) saturate(150%);
+      -webkit-backdrop-filter: blur(28px) saturate(150%);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--float-shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform: translateX(310px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 220ms var(--ease), opacity 180ms var(--ease);
+      z-index: 40;
+    }
+    .key-drawer.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer-key-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .record-btn {
+      height: 40px;
+      border-radius: 10px;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--ctrl-shadow);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 140ms var(--ease);
+    }
+    .record-btn:hover {
+      background: var(--ctrl-hover);
+      border-color: var(--accent-line);
+    }
+    .record-btn.recording {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 16px rgba(232, 172, 78, 0.22);
+    }
+
+    .action-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-content: start;
+      gap: 6px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .act-cell {
+      height: 33px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: rgba(128, 132, 145, 0.08);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      transition: all 120ms var(--ease);
+    }
+    .act-cell:hover {
+      background: rgba(128, 132, 145, 0.16);
+      color: var(--ink-1);
+      border-color: var(--line-strong);
+    }
+    .act-cell.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--ink-1);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    .act-cell span.num {
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+    .act-cell.active span.num {
+      color: var(--accent);
+    }
+
+    .drawer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+    .text-link {
+      font-size: 12px;
+      color: var(--ink-2);
+      transition: color 120ms var(--ease);
+    }
+    .text-link:hover {
+      color: var(--ink-1);
+    }
+
+    /* ==========================================================================
+       SCREEN 2: Precision Oscilloscope Curve + Hardware Fader Sliders
+       ========================================================================== */
+    #screen-view {
+      padding: 36px 48px;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .curve-col {
+      flex: 0 0 53%;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .oscilloscope-card {
+      background: var(--panel-recessed);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-card);
+      box-shadow: var(--panel-recessed-shadow);
+      padding: 20px 24px 18px;
+      position: relative;
+    }
+
+    .curve-readout {
+      position: absolute;
+      top: 16px;
+      left: 24px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(128, 132, 145, 0.1);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+    }
+
+    .preset-nums {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .num-pill {
+      height: 31px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: var(--ctrl-bg);
+      border: 1px solid var(--line);
+      box-shadow: var(--ctrl-shadow);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: all 140ms var(--ease);
+    }
+    .num-pill:hover {
+      color: var(--ink-1);
+      border-color: var(--line-strong);
+    }
+    .num-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-line);
+      color: var(--accent);
+      font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 12px rgba(232, 172, 78, 0.18);
+    }
+
+    .sliders-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .slim-slider {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .slim-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .slim-title {
+      color: var(--ink-1);
+      font-weight: 500;
+    }
+    .slim-val {
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    /* Precision Hardware Fader Slider with Dynamic Metallic Fill */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(
+        90deg,
+        var(--accent) 0%,
+        var(--accent-bright) var(--fill, 40%),
+        var(--track-bg) var(--fill, 40%),
+        var(--track-bg) 100%
+      );
+      box-shadow: var(--track-shadow);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #ffffff 0%, #dfe2e8 55%, #b5bac4 100%);
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 1px 1px #ffffff;
+      transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65), 0 0 0 3px var(--accent-soft);
+    }
+
+    .clean-divider {
+      height: 1px;
+      background: var(--line);
+    }
+
+    .switch-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .apple-switch {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--track-bg);
+      box-shadow: var(--track-shadow);
+      position: relative;
+      transition: background 150ms var(--ease);
+    }
+    .apple-switch::after {
+      content: "";
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ffffff 0%, #d5d8e0 100%);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      transition: transform 160ms var(--ease);
+    }
+    .apple-switch[aria-checked="true"] {
+      background: linear-gradient(180deg, var(--accent-bright) 0%, var(--accent) 100%);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .apple-switch[aria-checked="true"]::after {
+      transform: translateX(16px);
+      background: #ffffff;
+    }
+
+    .more-disclosure {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .more-trigger {
+      font-size: 12px;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      align-self: flex-start;
+    }
+    .more-trigger:hover {
+      color: var(--ink-1);
+    }
+    .more-body {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 2px;
+    }
+    .more-body.open {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       SCREEN 3: Cozy Petit Planet Twilight Diorama + Liquid Glass HUD Bar
+       ========================================================================== */
+    #screen-hud {
+      padding: 26px 36px;
+      gap: 36px;
+      align-items: stretch;
+    }
+
+    .hud-preview-stage {
+      flex: 0 0 67%;
+      border-radius: var(--r-card);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      position: relative;
+      overflow: hidden;
+      background: #121726;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 18px;
+    }
+
+    .hud-backdrop-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .rb-hold-btn {
+      position: relative;
+      z-index: 5;
+      height: 31px;
+      padding: 0 16px;
+      border-radius: 999px;
+      background: rgba(16, 18, 24, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
+      color: #eeece6;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 140ms var(--ease);
+    }
+    .rb-hold-btn:hover,
+    .rb-hold-btn.holding {
+      background: rgba(232, 172, 78, 0.26);
+      border-color: rgba(247, 200, 115, 0.72);
+      color: #ffe2a8;
+      box-shadow: 0 0 18px rgba(232, 172, 78, 0.32);
+    }
+
+    /* Liquid Frosted Glass In-Game HUD Bar */
+    .hud-bar {
+      position: absolute;
+      z-index: 10;
+      padding: 8px 13px;
+      border-radius: 11px;
+      background: rgba(17, 19, 24, var(--hud-alpha, 0.78));
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 32px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px 13px;
+      max-width: calc(100% - 36px);
+      transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+    }
+    .hud-bar.off {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hud-bar.expanded-grid {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      gap: 8px 18px;
+      padding: 10px 15px;
+    }
+
+    .hud-bar.pos-tl { top: 18px; left: 18px; }
+    .hud-bar.pos-tr { top: 18px; right: 18px; }
+    .hud-bar.pos-bl { bottom: 58px; left: 18px; }
+    .hud-bar.pos-br { bottom: 58px; right: 18px; }
+    .hud-bar.pos-bc { bottom: 58px; left: 50%; transform: translateX(-50%); }
+
+    .hud-unit {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #f5f3ee;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+    .hud-key {
+      min-width: 21px;
+      height: 19px;
+      padding: 0 5px;
+      border-radius: 5px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.1) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1.5px 0 rgba(0, 0, 0, 0.45);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hud-key.amber {
+      background: linear-gradient(180deg, rgba(247, 200, 115, 0.42) 0%, rgba(216, 149, 53, 0.26) 100%);
+      border-color: rgba(247, 200, 115, 0.68);
+      color: #ffe2a6;
+    }
+
+    .hud-controls-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 22px;
+    }
+
+    /* Recessed Bezel 5-Dot Screen Anchor Selector */
+    .mini-screen-picker {
+      width: 100%;
+      height: 80px;
+      border-radius: 11px;
+      background: var(--panel-recessed);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--panel-recessed-shadow);
+      position: relative;
+    }
+    .anchor-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ctrl-bg);
+      border: 1.5px solid var(--ink-3);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      position: absolute;
+      transition: transform 140ms var(--ease), background 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .anchor-dot:hover {
+      transform: scale(1.2);
+      border-color: var(--ink-1);
+    }
+    .anchor-dot.active {
+      background: var(--accent-bright);
+      border-color: #ffffff;
+      box-shadow: 0 0 10px var(--accent);
+      transform: scale(1.25);
+    }
+    .anchor-dot[data-pos="pos-tl"] { top: 11px; left: 13px; }
+    .anchor-dot[data-pos="pos-tr"] { top: 11px; right: 13px; }
+    .anchor-dot[data-pos="pos-bl"] { bottom: 11px; left: 13px; }
+    .anchor-dot[data-pos="pos-br"] { bottom: 11px; right: 13px; }
+    .anchor-dot[data-pos="pos-bc"] { bottom: 11px; left: 50%; margin-left: -7px; }
+
+    /* ==========================================================================
+       Minimal Switch 2 BLE Pairing Modal
+       ========================================================================== */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 6, 8, 0.55);
+      backdrop-filter: blur(6px);
+      display: none;
+      place-items: center;
+      z-index: 80;
+    }
+    .modal-backdrop.open {
+      display: grid;
+    }
+    .ble-modal {
+      width: 316px;
+      padding: 24px;
+      border-radius: 16px;
+      background: var(--popover-bg);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--float-shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .radar-ring {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent-line);
+      background: var(--accent-soft);
+      box-shadow: 0 0 20px rgba(232, 172, 78, 0.18);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+    .radar-ring::after {
+      content: "";
+      position: absolute;
+      inset: -7px;
+      border-radius: 50%;
+      border: 1px solid var(--accent-line);
+      opacity: 0.5;
+      animation: pulseRing 1.8s ease-out infinite;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.88); opacity: 0.7; }
+      100% { transform: scale(1.24); opacity: 0; }
+    }
+    .ble-device-row {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--track-bg);
+      box-shadow: var(--track-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .connect-pill {
+      height: 27px;
+      padding: 0 13px;
+      border-radius: 7px;
+      background: var(--keycap-active-bg);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 6px rgba(232, 172, 78, 0.3);
+      color: var(--accent-ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .ble-caption {
+      font-size: 11.5px;
+      color: var(--ink-2);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <main class="window" aria-label="星布谷地手柄助手">
+      <!-- Single 50px Precision Topbar -->
+      <header class="topbar">
+        <!-- Left: Tactile Device Capsule -->
+        <div class="topbar-left">
+          <button type="button" class="tactile-pill" id="btnDeviceMenu">
+            <span class="led-dot" id="deviceDot"></span>
+            <span id="currentDeviceLabel">Xbox Wireless Controller</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+
+          <div class="popover left" id="devicePopover" role="menu">
+            <button type="button" class="menu-item selected" data-dev="xbox">
+              <span>Xbox Wireless Controller</span>
+              <span class="num" style="font-size:11px;color:var(--ink-3);">ABXY</span>
+            </button>
+            <button type="button" class="menu-item" data-dev="ps5">
+              <span>DualSense Wireless Controller</span>
+              <span class="num" style="font-size:11px;color:var(--ink-3);">✕○□△</span>
+            </button>
+            <button type="button" class="menu-item" data-dev="ns1">
+              <span>Switch Pro Controller</span>
+              <span class="num" style="font-size:11px;color:var(--ink-3);">BAYX</span>
+            </button>
+            <button type="button" class="menu-item" data-dev="ns2">
+              <span>Switch 2 Pro Controller</span>
+              <span class="num" style="font-size:11px;color:var(--ink-3);">NS2</span>
+            </button>
+            <div class="menu-sub-row" id="nsCapSwitchRow" style="display:none;">
+              <span>键帽</span>
+              <div class="sub-seg">
+                <button type="button" class="sub-opt active" data-nscap="bayx" style="height:22px;padding:0 9px;font-size:11px;">BAYX</button>
+                <button type="button" class="sub-opt" data-nscap="abxy" style="height:22px;padding:0 9px;font-size:11px;">ABXY</button>
+              </div>
+            </div>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" id="btnOpenBleModal">
+              <span>配对 Switch 2 蓝牙…</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center: Recessed Milled 3-Segment Tab -->
+        <nav class="topbar-center" aria-label="主导航">
+          <div class="recessed-tabs" role="tablist">
+            <button type="button" class="seg-tab active" data-screen="keys" role="tab" aria-selected="true">按键</button>
+            <button type="button" class="seg-tab" data-screen="view" role="tab" aria-selected="false">视角</button>
+            <button type="button" class="seg-tab" data-screen="hud" role="tab" aria-selected="false">悬浮窗</button>
+          </div>
+        </nav>
+
+        <!-- Right: HUD Icon + Running Pill + Gear -->
+        <div class="topbar-right">
+          <button type="button" class="icon-btn active" id="btnTopHud" title="悬浮窗开关 (F9)" aria-label="悬浮窗开关">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 14h6v3h-6z"/></svg>
+          </button>
+
+          <button type="button" class="run-pill" id="btnRunState" title="快捷键 F10 暂停/恢复">
+            <span class="led-dot" id="runDot"></span>
+            <span id="runText">运行中</span>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnGearMenu" title="更多选项" aria-label="更多选项">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+            </svg>
+          </button>
+
+          <div class="popover right" id="gearPopover" role="menu">
+            <button type="button" class="menu-item" id="btnToggleTheme">
+              <span>外观主题</span>
+              <span id="themeValText" style="color:var(--ink-2);font-size:12px;">暗色金属</span>
+            </button>
+            <button type="button" class="menu-item" id="btnToggleAutoGame">
+              <span>仅游戏前台生效</span>
+              <span id="autoGameText" style="color:var(--accent);font-size:12px;">已开启</span>
+            </button>
+            <div class="menu-item" style="pointer-events:none;">
+              <span style="color:var(--ink-2);">管理员权限</span>
+              <span style="color:var(--ok);font-size:12px;">已就绪</span>
+            </div>
+            <div class="menu-sep"></div>
+            <button type="button" class="menu-item" id="btnExportCfg"><span>导出配置</span></button>
+            <button type="button" class="menu-item" id="btnImportCfg"><span>导入配置…</span></button>
+            <input type="file" id="fileImportInput" accept=".json" style="display:none;" />
+            <button type="button" class="menu-item" id="btnResetAll" style="color:#e5484d;"><span>恢复默认</span></button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ====================================================================
+           SCREEN 1: Buttons — 3D Sculpted Controller + Tactile Micro Keycaps
+           ==================================================================== -->
+      <section class="screen active" id="screen-keys" aria-label="按键映射">
+        <div class="stage-header">
+          <div class="sub-seg" id="layerGroup" role="tablist">
+            <button type="button" class="sub-opt active" data-layer="base">基础</button>
+            <button type="button" class="sub-opt" data-layer="rb">按住 RB</button>
+            <button type="button" class="sub-opt" data-layer="cursor">光标</button>
+          </div>
+
+          <div class="stage-header-right">
+            <button type="button" class="tactile-pill" id="btnToggleBackPaddles" style="height:29px;font-size:12px;" title="显示精英背键参考">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6" width="16" height="12" rx="4"/><path d="M8 15h2m4 0h2"/></svg>
+              <span>背面</span>
+            </button>
+
+            <div style="position:relative;">
+              <button type="button" class="tactile-pill" id="btnPresetMenu" style="height:29px;font-size:12px;">
+                <span id="presetBtnText">默认推荐</span>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="popover right" id="presetPopover" style="min-width:168px;top:35px;">
+                <button type="button" class="menu-item selected" data-preset="default"><span>默认推荐</span></button>
+                <button type="button" class="menu-item" data-preset="ns"><span>任天堂习惯</span></button>
+                <button type="button" class="menu-item" data-preset="ps5"><span>PlayStation 习惯</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Studio Arena -->
+        <div class="pad-arena">
+          <div class="pin-col left" id="leftPins"></div>
+          <div class="pad-svg-box">
+            <svg class="pad-svg" id="padSvg" viewBox="0 0 420 310" aria-label="手柄视图"></svg>
+          </div>
+          <div class="pin-col right" id="rightPins"></div>
+        </div>
+
+        <!-- Hidden-by-default Back Paddles Row -->
+        <div class="stage-footer">
+          <div class="paddles-strip" id="paddlesStrip"></div>
+        </div>
+
+        <!-- Slide-Over Frosted Glass Key Drawer -->
+        <div class="drawer-scrim" id="drawerScrim"></div>
+        <aside class="key-drawer" id="keyDrawer" aria-label="按键编辑">
+          <div class="drawer-top">
+            <div class="drawer-key-title">
+              <span class="cap-3d" id="drawerCap" style="min-width:28px;height:26px;font-size:12.5px;">X</span>
+              <span id="drawerKeyName">F · 拾取</span>
+            </div>
+            <button type="button" class="icon-btn" id="btnCloseDrawer" style="width:27px;height:27px;" aria-label="关闭">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+
+          <button type="button" class="record-btn" id="btnRecordKey">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>
+            <span id="recordBtnText">按键盘 / 鼠标录制</span>
+          </button>
+
+          <div class="action-grid" id="actionGrid"></div>
+
+          <div class="drawer-foot">
+            <div class="sub-seg" id="triggerSeg">
+              <button type="button" class="sub-opt" data-trig="hold" style="height:23px;padding:0 10px;">按住</button>
+              <button type="button" class="sub-opt active" data-trig="tap" style="height:23px;padding:0 10px;">短按</button>
+              <button type="button" class="sub-opt" data-trig="long" style="height:23px;padding:0 10px;">长按</button>
+            </div>
+            <button type="button" class="text-link" id="btnResetKey">恢复默认</button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN 2: Oscilloscope Curve Instrument + Precision Faders
+           ==================================================================== -->
+      <section class="screen" id="screen-view" aria-label="视角灵敏度">
+        <div class="curve-col">
+          <div class="oscilloscope-card">
+            <span class="curve-readout num" id="curveReadout">3500 · γ 1.40</span>
+            <svg id="curveSvg" viewBox="0 0 380 270" width="100%" height="270" style="cursor:crosshair;touch-action:none;" aria-label="响应曲线">
+              <defs>
+                <linearGradient id="curveFillGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#f7c873" stop-opacity="0.34" />
+                  <stop offset="100%" stop-color="#e8ac4e" stop-opacity="0.02" />
+                </linearGradient>
+                <filter id="curveGlow" x="-15%" y="-15%" width="130%" height="130%">
+                  <feGaussianBlur stdDeviation="3.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <!-- Fine Instrument Grid & Crosshair Ticks -->
+              <g stroke="var(--line)" stroke-width="1">
+                <line x1="28" y1="26" x2="352" y2="26" />
+                <line x1="28" y1="81" x2="352" y2="81" />
+                <line x1="28" y1="136" x2="352" y2="136" />
+                <line x1="28" y1="191" x2="352" y2="191" />
+                <line x1="28" y1="246" x2="352" y2="246" />
+                <line x1="28" y1="26" x2="28" y2="246" />
+                <line x1="109" y1="26" x2="109" y2="246" />
+                <line x1="190" y1="26" x2="190" y2="246" />
+                <line x1="271" y1="26" x2="271" y2="246" />
+                <line x1="352" y1="26" x2="352" y2="246" />
+              </g>
+              <!-- Deadzone Shaded Zone -->
+              <rect id="dzBand" x="28" y="26" width="45" height="220" fill="var(--accent-soft)" opacity="0.7" />
+              <line id="dzEdge" x1="73" y1="26" x2="73" y2="246" stroke="var(--accent)" stroke-opacity="0.45" stroke-dasharray="3 3" />
+              <!-- 1:1 Linear Reference -->
+              <line x1="28" y1="246" x2="352" y2="26" stroke="var(--line-strong)" stroke-dasharray="4 4" />
+              <!-- Glowing Response Curve -->
+              <path id="curveArea" fill="url(#curveFillGrad)" d="" />
+              <path id="curvePath" fill="none" stroke="var(--accent-bright)" stroke-width="2.6" stroke-linecap="round" filter="url(#curveGlow)" d="" />
+              <!-- Precision Metallic Knob Handle on Curve -->
+              <line id="curveCrossV" x1="170" y1="246" x2="170" y2="180" stroke="var(--accent)" stroke-opacity="0.4" stroke-dasharray="2 2" />
+              <circle id="curveDotHalo" cx="170" cy="180" r="10" fill="var(--accent)" opacity="0.2" />
+              <circle id="curveDot" cx="170" cy="180" r="5.5" fill="#ffffff" stroke="var(--accent)" stroke-width="2.4" />
+            </svg>
+          </div>
+
+          <div class="preset-nums" id="speedPresets">
+            <button type="button" class="num-pill" data-spd="2000">2000</button>
+            <button type="button" class="num-pill active" data-spd="3500">3500</button>
+            <button type="button" class="num-pill" data-spd="5500">5500</button>
+            <button type="button" class="num-pill" data-spd="8000">8000</button>
+          </div>
+        </div>
+
+        <div class="sliders-col">
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">视角速度</span>
+              <span class="slim-val num" id="lblSens">3500</span>
+            </div>
+            <input type="range" id="rngSens" min="500" max="12000" step="50" value="3500" aria-label="视角速度" />
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">垂直比例</span>
+              <span class="slim-val num" id="lblYRatio">0.80×</span>
+            </div>
+            <input type="range" id="rngYRatio" min="0.50" max="1.20" step="0.05" value="0.80" aria-label="垂直比例" />
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">响应曲线</span>
+              <span class="slim-val num" id="lblGamma">1.40</span>
+            </div>
+            <input type="range" id="rngGamma" min="1.00" max="2.50" step="0.05" value="1.40" aria-label="响应曲线" />
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">光标速度</span>
+              <span class="slim-val num" id="lblCursor">900</span>
+            </div>
+            <input type="range" id="rngCursor" min="200" max="3000" step="50" value="900" aria-label="光标速度" />
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">摇杆死区</span>
+              <span class="slim-val num" id="lblDeadzone">14%</span>
+            </div>
+            <input type="range" id="rngDeadzone" min="5" max="35" step="1" value="14" aria-label="摇杆死区" />
+          </div>
+
+          <div class="clean-divider"></div>
+
+          <div class="switch-line">
+            <span>反转 Y 轴</span>
+            <button type="button" class="apple-switch" id="swInvertY" role="switch" aria-checked="false" aria-label="反转 Y 轴"></button>
+          </div>
+
+          <div class="more-disclosure">
+            <button type="button" class="more-trigger" id="btnMoreView">
+              <span id="moreArrow">▸</span>
+              <span>更多设置</span>
+            </button>
+            <div class="more-body" id="moreViewBody">
+              <div class="slim-slider">
+                <div class="slim-row">
+                  <span class="slim-title">扳机阈值</span>
+                  <span class="slim-val num" id="lblTrig">18%</span>
+                </div>
+                <input type="range" id="rngTrig" min="5" max="80" step="1" value="18" aria-label="扳机阈值" />
+              </div>
+              <div class="switch-line">
+                <span>震动反馈</span>
+                <button type="button" class="apple-switch" id="swRumble" role="switch" aria-checked="true" aria-label="震动反馈"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SCREEN 3: Petit Planet Cozy Starsea Diorama + Liquid Glass HUD
+           ==================================================================== -->
+      <section class="screen" id="screen-hud" aria-label="游戏内悬浮窗">
+        <div class="hud-preview-stage">
+          <!-- Cozy Petit Planet Twilight Starsea Cottage Illustration -->
+          <svg class="hud-backdrop-svg" viewBox="0 0 720 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <linearGradient id="skyTwilight" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f1526" />
+                <stop offset="52%" stop-color="#1b263e" />
+                <stop offset="82%" stop-color="#2c3545" />
+                <stop offset="100%" stop-color="#3a3b3c" />
+              </linearGradient>
+              <radialGradient id="horizonWarmth" cx="32%" cy="74%" r="52%">
+                <stop offset="0%" stop-color="#f2b56b" stop-opacity="0.24" />
+                <stop offset="55%" stop-color="#d4845a" stop-opacity="0.07" />
+                <stop offset="100%" stop-color="#1b263e" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="planetSphere" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#435375" />
+                <stop offset="65%" stop-color="#232d45" />
+                <stop offset="100%" stop-color="#151c2e" />
+              </radialGradient>
+              <radialGradient id="windowGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffe39e" stop-opacity="0.95" />
+                <stop offset="45%" stop-color="#f3ad4e" stop-opacity="0.45" />
+                <stop offset="100%" stop-color="#f3ad4e" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+
+            <!-- Sky & Sunset Horizon Glow -->
+            <rect width="720" height="520" fill="url(#skyTwilight)" />
+            <rect width="720" height="520" fill="url(#horizonWarmth)" />
+
+            <!-- Ringed Starsea Planet & Crescent Moon -->
+            <circle cx="548" cy="126" r="58" fill="url(#planetSphere)" />
+            <ellipse cx="548" cy="126" rx="104" ry="21" fill="none" stroke="#f3c378" stroke-opacity="0.28" stroke-width="2" transform="rotate(-16 548 126)" />
+            <ellipse cx="548" cy="126" rx="88" ry="16" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1" transform="rotate(-16 548 126)" />
+
+            <!-- Soft Stardust -->
+            <g fill="#fff6e5">
+              <circle cx="96" cy="76" r="1.5" opacity="0.6" />
+              <circle cx="178" cy="118" r="1.1" opacity="0.4" />
+              <circle cx="254" cy="64" r="1.8" opacity="0.7" />
+              <circle cx="356" cy="92" r="1.2" opacity="0.45" />
+              <circle cx="432" cy="58" r="1.5" opacity="0.5" />
+              <circle cx="648" cy="74" r="1.3" opacity="0.45" />
+            </g>
+
+            <!-- Distant Misty Hills -->
+            <path d="M0 356 Q 170 310 350 346 T 720 338 L 720 520 L 0 520 Z" fill="#1d2833" opacity="0.85" />
+            <path d="M0 384 Q 240 332 510 376 T 720 370 L 720 520 L 0 520 Z" fill="#1a2626" />
+
+            <!-- Cozy Petit Planet Dome Cottage & Warm Window Light -->
+            <g transform="translate(148, 294)">
+              <circle cx="38" cy="48" r="38" fill="url(#windowGlow)" />
+              <!-- Chimney & Warm Smoke -->
+              <rect x="52" y="8" width="9" height="18" rx="2" fill="#283338" />
+              <circle cx="58" cy="-1" r="4" fill="#ffffff" opacity="0.12" />
+              <circle cx="63" cy="-10" r="6" fill="#ffffff" opacity="0.08" />
+              <!-- Rounded Storybook Roof & Walls -->
+              <path d="M12 36 C12 14, 64 14, 64 36 Z" fill="#2d3a3e" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+              <rect x="17" y="35" width="42" height="30" rx="5" fill="#202a2e" />
+              <!-- Glowing Arched Windows -->
+              <rect x="26" y="42" width="10" height="13" rx="5" fill="#ffdf94" />
+              <rect x="41" y="44" width="8" height="10" rx="4" fill="#f6be68" opacity="0.85" />
+            </g>
+
+            <!-- Gentle Pine & Meadow Silhouette + Fireflies -->
+            <path d="M0 422 Q 290 386 720 432 L 720 520 L 0 520 Z" fill="#131d1b" />
+            <circle cx="236" cy="378" r="2.2" fill="#f7c873" opacity="0.75" />
+            <circle cx="298" cy="396" r="1.6" fill="#f7c873" opacity="0.55" />
+            <circle cx="112" cy="390" r="1.8" fill="#f7c873" opacity="0.6" />
+          </svg>
+
+          <!-- Liquid Frosted Glass HUD Bar -->
+          <div class="hud-bar pos-br" id="hudOverlayBar"></div>
+
+          <!-- Interactive Hold Trigger -->
+          <button type="button" class="rb-hold-btn" id="btnHoldRbPreview">按住体验 RB 展开</button>
+        </div>
+
+        <div class="hud-controls-col">
+          <div class="switch-line">
+            <span>启用悬浮窗</span>
+            <button type="button" class="apple-switch" id="swHudOn" role="switch" aria-checked="true" aria-label="启用悬浮窗"></button>
+          </div>
+
+          <div class="switch-line">
+            <span>快捷键</span>
+            <button type="button" class="tactile-pill num" id="btnHudHotkey" style="height:28px;padding:0 12px;">F9</button>
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">不透明度</span>
+              <span class="slim-val num" id="lblHudAlpha">78%</span>
+            </div>
+            <input type="range" id="rngHudAlpha" min="40" max="95" step="1" value="78" aria-label="不透明度" />
+          </div>
+
+          <div class="slim-slider">
+            <div class="slim-row">
+              <span class="slim-title">停靠位置</span>
+            </div>
+            <div class="mini-screen-picker" id="hudPosPicker" role="radiogroup" aria-label="停靠位置">
+              <button type="button" class="anchor-dot" data-pos="pos-tl" aria-label="左上"></button>
+              <button type="button" class="anchor-dot" data-pos="pos-tr" aria-label="右上"></button>
+              <button type="button" class="anchor-dot" data-pos="pos-bl" aria-label="左下"></button>
+              <button type="button" class="anchor-dot" data-pos="pos-bc" aria-label="底部居中"></button>
+              <button type="button" class="anchor-dot active" data-pos="pos-br" aria-label="右下"></button>
+            </div>
+          </div>
+
+          <div class="switch-line">
+            <span>显示模式</span>
+            <div class="sub-seg" id="hudModeSeg">
+              <button type="button" class="sub-opt active" data-hmode="compact">紧凑</button>
+              <button type="button" class="sub-opt" data-hmode="expanded">展开</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           Minimal Switch 2 BLE Pairing Modal
+           ==================================================================== -->
+      <div class="modal-backdrop" id="bleModalBackdrop">
+        <div class="ble-modal" role="dialog" aria-label="Switch 2 蓝牙配对">
+          <div class="radar-ring" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+          </div>
+          <div class="ble-device-row">
+            <span id="bleDevName">Switch 2 Pro Controller</span>
+            <button type="button" class="connect-pill" id="btnBleConnect">连接</button>
+          </div>
+          <span class="ble-caption">免装驱动 · 实验性 BLE 直连</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       Petit Planet Gamepad Utility v3.0 — Tactile 3D Renderer & State Engine
+       ========================================================================== */
+    const QUICK_ACTIONS = [
+      { key: "Space", act: "跳跃" },
+      { key: "F", act: "拾取" },
+      { key: "E", act: "背包" },
+      { key: "Esc", act: "手机" },
+      { key: "Tab", act: "工具" },
+      { key: "左键", act: "使用" },
+      { key: "右键", act: "冲刺" },
+      { key: "Shift", act: "奔跑" },
+      { key: "Alt", act: "光标" },
+      { key: "M", act: "地图" },
+      { key: "Z", act: "食物" },
+      { key: "滚轮↑", act: "种子" },
+      { key: "滚轮↓", act: "种子" },
+      { key: "J", act: "备忘" },
+      { key: "Q", act: "表情" },
+      { key: "P", act: "拍照" },
+      { key: "R", act: "建造" },
+      { key: "K", act: "配方" },
+      { key: "N", act: "邻里" },
+      { key: "T", act: "聊天" }
+    ];
+
+    function leftOrderForDevice(ps) {
+      return ps
+        ? ["lt", "lb", "back", "dup", "dleft", "dright", "ddown", "ls", "l3"]
+        : ["lt", "lb", "ls", "back", "l3", "dup", "dleft", "dright", "ddown"];
+    }
+    function rightOrderForDevice(ps) {
+      return ps
+        ? ["rt", "rb", "start", "north", "east", "west", "south", "rs", "r3"]
+        : ["rt", "rb", "north", "start", "east", "west", "south", "rs", "r3"];
+    }
+    function activePaddleIds() {
+      if (state.device === "ps5") return ["m2", "m1"];
+      if (state.device === "ns2" || state.device === "ns1") return ["m2", "m1"];
+      return ["m4", "m2", "m1", "m3"];
+    }
+
+    /* Corrected Default Keymap per User Spec:
+       dup -> M 地图 | ddown -> Z 食物 | dleft -> 滚轮↑ 种子 | dright -> 滚轮↓ 种子
+       back -> J 备忘 | start -> Esc 手机 */
+    function defaultLayers() {
+      return {
+        base: {
+          lt: { key: "右键", act: "冲刺", trig: "hold" },
+          lb: { key: "Tab", act: "工具", trig: "hold" },
+          ls: { key: "WASD", act: "移动", trig: "hold" },
+          l3: { key: "Shift", act: "奔跑", trig: "tap" },
+          dup: { key: "M", act: "地图", trig: "tap" },
+          dleft: { key: "滚轮↑", act: "种子", trig: "tap" },
+          dright: { key: "滚轮↓", act: "种子", trig: "tap" },
+          ddown: { key: "Z", act: "食物", trig: "tap" },
+          back: { key: "J", act: "备忘", trig: "long" },
+          rt: { key: "左键", act: "使用", trig: "hold" },
+          rb: { key: "RB", act: "扩展层", trig: "hold" },
+          north: { key: "E", act: "背包", trig: "tap" },
+          east: { key: "Q", act: "表情", trig: "tap" },
+          south: { key: "Space", act: "跳跃", trig: "tap" },
+          west: { key: "F", act: "拾取", trig: "long" },
+          rs: { key: "鼠标", act: "视角", trig: "hold" },
+          r3: { key: "Alt", act: "光标", trig: "hold" },
+          start: { key: "Esc", act: "手机", trig: "tap" },
+          m4: { key: "Alt", act: "光标", trig: "hold" },
+          m2: { key: "Shift", act: "奔跑", trig: "hold" },
+          m1: { key: "F", act: "拾取", trig: "long" },
+          m3: { key: "Esc", act: "手机", trig: "tap" }
+        },
+        rb: {
+          lt: { key: "P", act: "拍照", trig: "tap" },
+          lb: { key: "F2", act: "联机", trig: "tap" },
+          ls: { key: "WASD", act: "移动", trig: "hold" },
+          l3: { key: "X", act: "漫步", trig: "tap" },
+          dup: { key: "L", act: "星图", trig: "tap" },
+          dleft: { key: "F3", act: "净屏", trig: "tap" },
+          dright: { key: "V", act: "追踪", trig: "tap" },
+          ddown: { key: "Y", act: "活动", trig: "tap" },
+          back: { key: "F9", act: "悬浮窗", trig: "tap" },
+          rt: { key: "R", act: "建造", trig: "tap" },
+          rb: { key: "按住", act: "当前层", trig: "hold" },
+          north: { key: "K", act: "配方", trig: "tap" },
+          east: { key: "N", act: "邻里", trig: "tap" },
+          south: { key: "C", act: "换装", trig: "tap" },
+          west: { key: "T", act: "聊天", trig: "tap" },
+          rs: { key: "滚轮", act: "缩放", trig: "hold" },
+          r3: { key: "光标", act: "慢速", trig: "tap" },
+          start: { key: "Esc", act: "设置", trig: "tap" },
+          m4: { key: "光标", act: "慢速", trig: "tap" },
+          m2: { key: "X", act: "漫步", trig: "tap" },
+          m1: { key: "按住", act: "当前层", trig: "hold" },
+          m3: { key: "P", act: "拍照", trig: "tap" }
+        },
+        cursor: {
+          lt: { key: "右键", act: "菜单", trig: "tap" },
+          lb: { key: "滚轮↑", act: "上翻", trig: "tap" },
+          ls: { key: "WASD", act: "滚动", trig: "hold" },
+          l3: { key: "Shift", act: "加速", trig: "hold" },
+          dup: { key: "↑", act: "上移", trig: "tap" },
+          dleft: { key: "←", act: "左切", trig: "tap" },
+          dright: { key: "→", act: "右切", trig: "tap" },
+          ddown: { key: "↓", act: "下移", trig: "tap" },
+          back: { key: "M", act: "地图", trig: "tap" },
+          rt: { key: "左键", act: "点击", trig: "hold" },
+          rb: { key: "RB+R3", act: "退出", trig: "tap" },
+          north: { key: "E", act: "旋转", trig: "tap" },
+          east: { key: "Esc", act: "返回", trig: "tap" },
+          south: { key: "左键", act: "确认", trig: "tap" },
+          west: { key: "F", act: "使用", trig: "tap" },
+          rs: { key: "光标", act: "慢速", trig: "hold" },
+          r3: { key: "RB+R3", act: "退出", trig: "tap" },
+          start: { key: "Esc", act: "退出", trig: "tap" },
+          m4: { key: "RB+R3", act: "退出", trig: "tap" },
+          m2: { key: "Esc", act: "返回", trig: "tap" },
+          m1: { key: "左键", act: "确认", trig: "tap" },
+          m3: { key: "滚轮↓", act: "下翻", trig: "tap" }
+        }
+      };
+    }
+
+    const state = {
+      device: "xbox",       // xbox | ps5 | ns1 | ns2
+      nsCap: "bayx",
+      ns2Ble: false,
+      screen: "keys",
+      layer: "base",
+      preset: "default",
+      editingKey: null,
+      hoveredKey: null,
+      recording: false,
+      recordingHudKey: false,
+      showBack: false,
+      running: true,
+      autoGameOnly: true,
+
+      sens: 3500,
+      yRatio: 0.80,
+      gamma: 1.40,
+      cursorSens: 900,
+      deadzone: 14,
+      triggerThres: 18,
+      sampleX: 0.46,
+
+      hudOn: true,
+      hudHotkey: "F9",
+      hudAlpha: 78,
+      hudPos: "pos-br",
+      hudMode: "compact",
+      hudHoldRb: false,
+
+      layers: defaultLayers()
+    };
+
+    function capGlyph(id) {
+      const ps = state.device === "ps5";
+      const ns = state.device === "ns1" || state.device === "ns2";
+      const bayx = ns && state.nsCap === "bayx";
+      const table = {
+        lt: ps ? "L2" : ns ? "ZL" : "LT",
+        lb: ps ? "L1" : ns ? "L" : "LB",
+        ls: "LS",
+        l3: "L3",
+        dup: "↑",
+        dleft: "←",
+        dright: "→",
+        ddown: "↓",
+        back: ps ? "Create" : ns ? "−" : "Back",
+        rt: ps ? "R2" : ns ? "ZR" : "RT",
+        rb: ps ? "R1" : ns ? "R" : "RB",
+        north: ps ? "△" : bayx ? "X" : "Y",
+        east: ps ? "○" : bayx ? "A" : "B",
+        south: ps ? "✕" : bayx ? "B" : "A",
+        west: ps ? "□" : bayx ? "Y" : "X",
+        rs: "RS",
+        r3: "R3",
+        start: ps ? "Opt" : ns ? "+" : "Start",
+        m1: ps ? "RB背键" : (state.device === "ns2" || state.device === "ns1") ? "GR" : "P1",
+        m2: ps ? "LB背键" : (state.device === "ns2" || state.device === "ns1") ? "GL" : "P2",
+        m3: "P3",
+        m4: "P4"
+      };
+      return table[id] || id;
+    }
+
+    /* ==========================================================================
+       3D Industrial Studio Sculpted SVG Controller Renderer
+       ========================================================================== */
+    function renderPadStage() {
+      const map = state.layers[state.layer];
+      const ps = state.device === "ps5";
+      const ns1 = state.device === "ns1";
+      const ns2 = state.device === "ns2";
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+      const renderPin = (id) => {
+        const b = map[id];
+        const sel = state.editingKey === id ? "selected" : "";
+        const hov = state.hoveredKey === id ? "hovered" : "";
+        return `
+          <button type="button" class="pin-item ${sel} ${hov}" data-id="${id}">
+            <span class="cap-3d">${capGlyph(id)}</span>
+            <span class="pin-label">
+              <span class="pin-key">${b.key}</span>
+              <span class="pin-act">${b.act}</span>
+            </span>
+          </button>
+        `;
+      };
+
+      const leftIds = leftOrderForDevice(ps);
+      const rightIds = rightOrderForDevice(ps);
+      document.getElementById("leftPins").innerHTML = leftIds.map(renderPin).join("");
+      document.getElementById("rightPins").innerHTML = rightIds.map(renderPin).join("");
+
+      const pStrip = document.getElementById("paddlesStrip");
+      pStrip.innerHTML = activePaddleIds().map(renderPin).join("");
+      pStrip.classList.toggle("visible", state.showBack);
+
+      // Physical button center coordinates in 420x310 viewBox
+      const pt = {
+        lt: { x: 118, y: 25 },
+        lb: { x: 114, y: 46 },
+        rt: { x: 302, y: 25 },
+        rb: { x: 306, y: 46 },
+        ls: ps ? { x: 160, y: 184 } : { x: 126, y: 124 },
+        l3: ps ? { x: 160, y: 192 } : { x: 126, y: 132 },
+        dup: ps ? { x: 122, y: 106 } : { x: 158, y: 168 },
+        dleft: ps ? { x: 104, y: 124 } : { x: 140, y: 186 },
+        dright: ps ? { x: 140, y: 124 } : { x: 176, y: 186 },
+        ddown: ps ? { x: 122, y: 142 } : { x: 158, y: 204 },
+        north: { x: 294, y: 104 },
+        west: { x: 272, y: 126 },
+        east: { x: 316, y: 126 },
+        south: { x: 294, y: 148 },
+        rs: { x: 260, y: 184 },
+        r3: { x: 260, y: 192 },
+        back: ps ? { x: 154, y: 84 } : { x: 182, y: 118 },
+        start: ps ? { x: 266, y: 84 } : { x: 238, y: 118 }
+      };
+
+      // Non-crossing edge anchor points for clean parallel engineering callout lines
+      const anchor = {
+        ...pt,
+        ls: ps ? { x: 154, y: 172 } : { x: 122, y: 106 },
+        l3: ps ? { x: 160, y: 192 } : { x: 126, y: 134 },
+        rs: { x: 266, y: 172 },
+        r3: { x: 260, y: 192 },
+        dleft: ps ? { x: 96, y: 124 } : { x: 132, y: 186 },
+        dright: ps ? { x: 146, y: 128 } : { x: 182, y: 190 },
+        ddown: ps ? { x: 122, y: 148 } : { x: 158, y: 210 },
+        east: { x: 324, y: 126 },
+        west: { x: 264, y: 130 },
+        south: { x: 294, y: 154 }
+      };
+
+      // Rich Multi-Stop Studio Materials & Filters
+      const defs = `
+        <defs>
+          <filter id="floorBlur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="16" />
+          </filter>
+          <filter id="gripShadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="7" />
+          </filter>
+          <filter id="partDrop" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.55" />
+          </filter>
+          <filter id="amberGlow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+
+          <!-- Shell Gradients per Hardware Family -->
+          <linearGradient id="xboxBodyGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="${isLight ? "#f4f3ef" : "#383b44"}" />
+            <stop offset="22%" stop-color="${isLight ? "#e6e4de" : "#272a31"}" />
+            <stop offset="72%" stop-color="${isLight ? "#d2cfc7" : "#191b20"}" />
+            <stop offset="100%" stop-color="${isLight ? "#bfbbb2" : "#111216"}" />
+          </linearGradient>
+          <radialGradient id="gripHighlightL" cx="28%" cy="36%" r="55%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="${isLight ? 0.65 : 0.11}" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="gripHighlightR" cx="72%" cy="36%" r="55%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="${isLight ? 0.65 : 0.11}" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </radialGradient>
+
+          <!-- PS5 Ivory Pearl White & Obsidian Core -->
+          <linearGradient id="ps5PearlGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#fbfcfe" />
+            <stop offset="35%" stop-color="#e5e7ee" />
+            <stop offset="80%" stop-color="#c8ccd8" />
+            <stop offset="100%" stop-color="#aeb3c2" />
+          </linearGradient>
+          <linearGradient id="ps5CoreGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#282a32" />
+            <stop offset="100%" stop-color="#111216" />
+          </linearGradient>
+          <linearGradient id="ps5PadGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#f5f6fa" />
+            <stop offset="100%" stop-color="#d5d8e2" />
+          </linearGradient>
+
+          <!-- Switch 2 Pro Two-Tone Silver Crown + Charcoal Body -->
+          <linearGradient id="ns2CrownGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#e3e4e8" />
+            <stop offset="60%" stop-color="#bcbec6" />
+            <stop offset="100%" stop-color="#989aa3" />
+          </linearGradient>
+          <linearGradient id="ns2CharcoalGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#2c2e35" />
+            <stop offset="65%" stop-color="#1c1e23" />
+            <stop offset="100%" stop-color="#111216" />
+          </linearGradient>
+
+          <!-- Switch 1 Translucent Smoked Pro Body -->
+          <linearGradient id="ns1SmokeGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+            <stop offset="0%" stop-color="#353840" />
+            <stop offset="55%" stop-color="#22242a" />
+            <stop offset="100%" stop-color="#141519" />
+          </linearGradient>
+
+          <!-- Metallic Trigger, Anti-Friction Ring & Concave Stick Dome -->
+          <linearGradient id="metalShoulder" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4e525e" />
+            <stop offset="45%" stop-color="#2d3038" />
+            <stop offset="100%" stop-color="#181a1f" />
+          </linearGradient>
+          <linearGradient id="goldAccentRing" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fae09e" />
+            <stop offset="50%" stop-color="#d99736" />
+            <stop offset="100%" stop-color="#7c5012" />
+          </linearGradient>
+          <linearGradient id="silverRing" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#eef0f5" />
+            <stop offset="50%" stop-color="#8c92a0" />
+            <stop offset="100%" stop-color="#3c404a" />
+          </linearGradient>
+          <radialGradient id="stickWell" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#07080a" />
+            <stop offset="82%" stop-color="#13151a" />
+            <stop offset="100%" stop-color="#2a2d36" />
+          </radialGradient>
+          <radialGradient id="stickConcaveCap" cx="62%" cy="65%" r="60%">
+            <stop offset="0%" stop-color="#3a3e48" />
+            <stop offset="68%" stop-color="#1e2026" />
+            <stop offset="100%" stop-color="#2f323c" />
+          </radialGradient>
+          <radialGradient id="crystalKeyDome" cx="38%" cy="28%" r="68%">
+            <stop offset="0%" stop-color="#4c505e" />
+            <stop offset="58%" stop-color="#262931" />
+            <stop offset="100%" stop-color="#16181d" />
+          </radialGradient>
+          <radialGradient id="psCrystalDome" cx="36%" cy="26%" r="70%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="62%" stop-color="#dfe2ec" />
+            <stop offset="100%" stop-color="#b8bdd0" />
+          </radialGradient>
+          <linearGradient id="oledGlass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#181c24" />
+            <stop offset="50%" stop-color="#090b0f" />
+            <stop offset="100%" stop-color="#131720" />
+          </linearGradient>
+          <linearGradient id="activeBeamL" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#f7c873" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#e8ac4e" stop-opacity="0.45" />
+          </linearGradient>
+          <linearGradient id="activeBeamR" x1="1" y1="0" x2="0" y2="0">
+            <stop offset="0%" stop-color="#f7c873" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#e8ac4e" stop-opacity="0.45" />
+          </linearGradient>
+        </defs>
+      `;
+
+      // Leader Lines (100% Zero-Crossing Parallel Laser Callouts)
+      const rowY = [22, 55, 88, 121, 154, 187, 220, 253, 286];
+      let leaders = `<g fill="none">`;
+      leftIds.forEach((id, i) => {
+        const hi = state.editingKey === id || state.hoveredKey === id;
+        const elbowX = 34;
+        leaders += `
+          <polyline points="2,${rowY[i]} ${elbowX},${rowY[i]} ${anchor[id].x},${anchor[id].y}"
+            stroke="${hi ? "url(#activeBeamL)" : "var(--leader-idle)"}"
+            stroke-width="${hi ? 1.8 : 1}"
+            ${hi ? 'filter="url(#amberGlow)"' : ""} />
+          <circle cx="${anchor[id].x}" cy="${anchor[id].y}" r="${hi ? 3 : 1.6}" fill="${hi ? "#f7c873" : "var(--leader-idle)"}" />
+        `;
+      });
+      rightIds.forEach((id, i) => {
+        const hi = state.editingKey === id || state.hoveredKey === id;
+        const elbowX = 386;
+        leaders += `
+          <polyline points="418,${rowY[i]} ${elbowX},${rowY[i]} ${anchor[id].x},${anchor[id].y}"
+            stroke="${hi ? "url(#activeBeamR)" : "var(--leader-idle)"}"
+            stroke-width="${hi ? 1.8 : 1}"
+            ${hi ? 'filter="url(#amberGlow)"' : ""} />
+          <circle cx="${anchor[id].x}" cy="${anchor[id].y}" r="${hi ? 3 : 1.6}" fill="${hi ? "#f7c873" : "var(--leader-idle)"}" />
+        `;
+      });
+      leaders += `</g>`;
+
+      // Realistic Dual Contact Shadows on Studio Desk
+      const studioShadows = `
+        <g opacity="var(--contact-shadow-opacity)">
+          <ellipse cx="210" cy="264" rx="136" ry="22" fill="#000000" filter="url(#floorBlur)" />
+          <ellipse cx="104" cy="268" rx="34" ry="11" fill="#000000" filter="url(#gripShadow)" />
+          <ellipse cx="316" cy="268" rx="34" ry="11" fill="#000000" filter="url(#gripShadow)" />
+        </g>
+      `;
+
+      // Sculpted Triggers & Bumpers (Behind Top Rim of Chassis)
+      const spotCls = (id) => `pad-spot ${state.editingKey === id ? "selected" : ""} ${state.hoveredKey === id ? "hovered" : ""}`;
+      const shoulders = `
+        <g class="${spotCls("lt")}" data-id="lt">
+          <path d="M88 35 C88 19, 100 13, 122 13 L142 15 C147 16, 149 23, 148 35 Z" fill="url(#metalShoulder)" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" />
+          <path d="M93 21 C102 16, 122 15, 142 17" stroke="rgba(255,255,255,0.38)" stroke-width="1" fill="none" stroke-linecap="round" />
+          <rect class="spot-ring" x="86" y="11" width="64" height="24" rx="8" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="118" y="26" fill="#e8eaef" font-family="var(--font-mono)" font-size="9.5" font-weight="700" text-anchor="middle">${capGlyph("lt")}</text>
+        </g>
+        <g class="${spotCls("rt")}" data-id="rt">
+          <path d="M332 35 C332 19, 320 13, 298 13 L278 15 C273 16, 271 23, 272 35 Z" fill="url(#metalShoulder)" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" />
+          <path d="M327 21 C318 16, 298 15, 278 17" stroke="rgba(255,255,255,0.38)" stroke-width="1" fill="none" stroke-linecap="round" />
+          <rect class="spot-ring" x="270" y="11" width="64" height="24" rx="8" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="302" y="26" fill="#e8eaef" font-family="var(--font-mono)" font-size="9.5" font-weight="700" text-anchor="middle">${capGlyph("rt")}</text>
+        </g>
+        <g class="${spotCls("lb")}" data-id="lb">
+          <path d="M76 58 C80 41, 98 37, 146 37 L150 56 Z" fill="url(#metalShoulder)" stroke="rgba(255,255,255,0.26)" stroke-width="1.1" />
+          <rect class="spot-ring" x="75" y="36" width="76" height="20" rx="7" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="114" y="48.5" fill="#f3f4f6" font-family="var(--font-mono)" font-size="9.5" font-weight="700" text-anchor="middle">${capGlyph("lb")}</text>
+        </g>
+        <g class="${spotCls("rb")}" data-id="rb">
+          <path d="M344 58 C340 41, 322 37, 274 37 L270 56 Z" fill="url(#metalShoulder)" stroke="rgba(255,255,255,0.26)" stroke-width="1.1" />
+          <rect class="spot-ring" x="269" y="36" width="76" height="20" rx="7" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="306" y="48.5" fill="#f3f4f6" font-family="var(--font-mono)" font-size="9.5" font-weight="700" text-anchor="middle">${capGlyph("rb")}</text>
+        </g>
+      `;
+
+      // Hardware-Specific 3D Sculpted Chassis
+      let chassis = "";
+      if (ps) {
+        // Sony PS5 DualSense: Sculpted Two-Tone Pearl White Wings + Matte Black Core + Lightbar Slits + Frosted Touchpad
+        chassis = `
+          <!-- Obsidian Lower Core -->
+          <path d="M114 176 L306 176 C318 192, 326 248, 308 264 C294 270, 278 242, 260 218 L160 218 C142 242, 126 270, 112 264 C94 248, 102 192, 114 176 Z"
+                fill="url(#ps5CoreGrad)" stroke="#0b0c0f" stroke-width="1.2" />
+          <!-- Pearl White Outer Sculpted Wings -->
+          <path d="M108 60 C148 52, 272 52, 312 60 C352 69, 376 122, 370 198 C366 242, 348 268, 328 266 C314 264, 306 238, 294 214 C284 196, 274 172, 262 162 L158 162 C146 172, 136 196, 126 214 C114 238, 106 264, 92 266 C72 268, 54 242, 50 198 C44 122, 68 69, 108 60 Z"
+                fill="url(#ps5PearlGrad)" stroke="rgba(255,255,255,0.65)" stroke-width="1.2" filter="url(#partDrop)" />
+          <!-- Ambient Blue/Amber Lightbar Glow Seams -->
+          <path d="M150 61 L160 108" stroke="#5ea2ff" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
+          <path d="M270 61 L260 108" stroke="#5ea2ff" stroke-width="2.2" stroke-linecap="round" opacity="0.85" />
+          <!-- Trapezoid Matte Touchpad -->
+          <path d="M153 58 L267 58 L257 109 C256 112, 253 114, 249 114 L171 114 C167 114, 164 112, 163 109 Z"
+                fill="url(#ps5PadGrad)" stroke="rgba(40,44,54,0.28)" stroke-width="1.2" />
+          <!-- Speaker Micro-grille & PS Mute Bar -->
+          <g fill="#555a66" opacity="0.65">
+            <circle cx="204" cy="132" r="1" /><circle cx="210" cy="132" r="1" /><circle cx="216" cy="132" r="1" />
+            <circle cx="207" cy="136" r="1" /><circle cx="213" cy="136" r="1" />
+          </g>
+          <rect x="203" y="150" width="14" height="3.5" rx="1.7" fill="#e8ac4e" opacity="0.85" />
+        `;
+      } else if (ns2) {
+        // Nintendo Switch 2 Pro: Signature Seamless Light-Silver Top Crown + Deep Matte Charcoal Grips + Amber 'C' Button + Green Player LED
+        chassis = `
+          <path d="M104 58 C146 50, 274 50, 316 58 C354 66, 376 122, 368 198 C363 242, 342 264, 320 260 C300 256, 288 218, 266 208 L154 208 C132 218, 120 256, 100 260 C78 264, 57 242, 52 198 C44 122, 66 66, 104 58 Z"
+                fill="url(#ns2CharcoalGrad)" stroke="rgba(255,255,255,0.16)" stroke-width="1.3" filter="url(#partDrop)" />
+          <path d="M104 58 C146 50, 274 50, 316 58 C354 66, 376 122, 368 198 L52 198 C44 122, 66 66, 104 58 Z" fill="url(#gripHighlightL)" />
+          <path d="M104 58 C146 50, 274 50, 316 58 C354 66, 376 122, 368 198 L52 198 C44 122, 66 66, 104 58 Z" fill="url(#gripHighlightR)" />
+          <!-- NS2 Seamless Light Silver Top Crown Bridge -->
+          <path d="M98 60 C144 50, 276 50, 322 60 C338 64, 350 74, 356 86 C304 73, 116 73, 64 86 C70 74, 82 64, 98 60 Z"
+                fill="url(#ns2CrownGrad)" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" />
+          <!-- Capture, Home Ring & Signature NS2 'C' Key -->
+          <rect x="184" y="142" width="12" height="12" rx="2.5" fill="#252830" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
+          <circle cx="190" cy="148" r="3" fill="#14161a" />
+          <circle cx="230" cy="148" r="6.5" fill="#252830" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" />
+          <rect x="203" y="160" width="14" height="12" rx="3.5" fill="url(#goldAccentRing)" stroke="#ffe5a8" stroke-width="0.9" filter="url(#partDrop)" />
+          <text x="210" y="166.5" fill="#191206" font-family="var(--font-mono)" font-size="8" font-weight="800" text-anchor="middle" dominant-baseline="central">C</text>
+          <!-- Bottom Player 1 Active Green LED -->
+          <circle cx="198" cy="201" r="1.8" fill="#46c98b" /><circle cx="206" cy="201" r="1.5" fill="#323640" />
+          <circle cx="214" cy="201" r="1.5" fill="#323640" /><circle cx="222" cy="201" r="1.5" fill="#323640" />
+        `;
+      } else if (ns1) {
+        // Nintendo Switch 1 Pro: Translucent Smoked Polycarbonate + Textured Charcoal Grips
+        chassis = `
+          <path d="M104 60 C146 52, 274 52, 316 60 C354 68, 374 124, 366 196 C361 238, 340 258, 318 255 C298 252, 286 216, 264 206 L156 206 C134 216, 122 252, 102 255 C80 258, 59 238, 54 196 C46 124, 66 68, 104 60 Z"
+                fill="url(#ns1SmokeGrad)" stroke="rgba(255,255,255,0.2)" stroke-width="1.3" filter="url(#partDrop)" />
+          <!-- Subtle Internal Translucent Ribbing -->
+          <circle cx="126" cy="124" r="32" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="3" />
+          <circle cx="294" cy="126" r="34" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="3" />
+          <!-- Textured Matte Grip Sleeves -->
+          <path d="M68 122 C84 140, 104 176, 120 236 C108 254, 84 258, 66 234 C52 212, 48 160, 68 122 Z" fill="#17191e" opacity="0.78" />
+          <path d="M352 122 C336 140, 316 176, 300 236 C312 254, 336 258, 354 234 C368 212, 372 160, 352 122 Z" fill="#17191e" opacity="0.78" />
+          <rect x="186" y="142" width="11" height="11" rx="2" fill="#282b33" stroke="rgba(255,255,255,0.2)" stroke-width="1" />
+          <circle cx="228" cy="147.5" r="6" fill="#282b33" stroke="rgba(255,255,255,0.24)" stroke-width="1.1" />
+          <circle cx="202" cy="199" r="1.8" fill="#46c98b" /><circle cx="210" cy="199" r="1.5" fill="#323640" /><circle cx="218" cy="199" r="1.5" fill="#323640" />
+        `;
+      } else {
+        // Classic Xbox Wireless / Elite Series Sculpted Matte Graphite Body:
+        // Signature chamfered V-ridge around the glowing Nexus Guide emblem + Share button
+        chassis = `
+          <path d="M106 56 C148 48, 272 48, 314 56 C352 64, 375 120, 368 196 C363 240, 342 263, 320 260 C299 257, 288 218, 266 207 L154 207 C132 218, 121 257, 100 260 C78 263, 57 240, 52 196 C45 120, 68 64, 106 56 Z"
+                fill="url(#xboxBodyGrad)" stroke="${isLight ? "rgba(25,23,19,0.22)" : "rgba(255,255,255,0.18)"}" stroke-width="1.3" filter="url(#partDrop)" />
+          <!-- Studio Dual Rim Specular Volumetric Highlights -->
+          <path d="M106 56 C148 48, 272 48, 314 56 C352 64, 375 120, 368 196 L52 196 C45 120, 68 64, 106 56 Z" fill="url(#gripHighlightL)" />
+          <path d="M106 56 C148 48, 272 48, 314 56 C352 64, 375 120, 368 196 L52 196 C45 120, 68 64, 106 56 Z" fill="url(#gripHighlightR)" />
+          <!-- Signature Xbox Series Sculpted Upper V-Chamfer Arch -->
+          <path d="M144 52 C164 78, 184 96, 210 96 C236 96, 256 78, 276 52"
+                fill="none" stroke="${isLight ? "rgba(0,0,0,0.09)" : "rgba(255,255,255,0.09)"}" stroke-width="1.2" />
+          <!-- Top Edge Specular Highlight -->
+          <path d="M110 56.5 C152 49, 268 49, 310 56.5" stroke="#ffffff" stroke-opacity="${isLight ? 0.9 : 0.35}" stroke-width="1.2" fill="none" stroke-linecap="round" />
+          <!-- Ergonomic Grip Seam Contours -->
+          <path d="M76 116 C94 142, 110 182, 118 242" stroke="${isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.06)"}" stroke-width="1.2" fill="none" />
+          <path d="M344 116 C326 142, 310 182, 302 242" stroke="${isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.06)"}" stroke-width="1.2" fill="none" />
+
+          <!-- Iconic Xbox Glowing Nexus Sphere Emblem -->
+          <circle cx="210" cy="75" r="12.5" fill="#14161b" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" filter="url(#partDrop)" />
+          <circle cx="210" cy="75" r="9.5" fill="none" stroke="#f5f3ee" stroke-opacity="0.88" stroke-width="1.4" filter="url(#amberGlow)" />
+          <path d="M205 70.5 C208 73, 212 73, 215 70.5 M204.5 79.5 C208 75.5, 212 75.5, 215.5 79.5" stroke="#f5f3ee" stroke-opacity="0.85" stroke-width="1.3" fill="none" stroke-linecap="round" />
+
+          <!-- Center Share Pill Button -->
+          <rect x="203" y="138" width="14" height="8" rx="4" fill="#1d2027" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
+          <path d="M210 140.5 v3.5 M208.5 142 l1.5 -1.5 l1.5 1.5" stroke="rgba(255,255,255,0.65)" stroke-width="0.9" fill="none" stroke-linecap="round" />
+        `;
+      }
+
+      // 5-Layer 3D Thumbstick Assembly Builder (Socket + Anodized Metallic Ring + Concave Thumb Dome + Knurled Texture)
+      const render3dStick = (stickId, pressId, cx, cy) => {
+        const ringGrad = state.device === "xbox" ? "url(#goldAccentRing)" : "url(#silverRing)";
+        return `
+          <g class="${spotCls(stickId)}" data-id="${stickId}">
+            <!-- Recessed Socket Well -->
+            <circle cx="${cx}" cy="${cy}" r="27" fill="url(#stickWell)" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+            <!-- Anodized Anti-Friction Metallic Ring -->
+            <circle cx="${cx}" cy="${cy}" r="24.5" fill="none" stroke="${ringGrad}" stroke-width="2.2" opacity="0.9" />
+            <!-- Sculpted Concave Rubber Thumb Cap -->
+            <circle cx="${cx}" cy="${cy}" r="20.5" fill="url(#stickConcaveCap)" stroke="rgba(255,255,255,0.2)" stroke-width="1.1" filter="url(#partDrop)" />
+            <!-- Tactile Knurled Grip Ring -->
+            <circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="1.4" stroke-dasharray="2 2.4" />
+            <!-- Active Halo -->
+            <circle class="spot-ring" cx="${cx}" cy="${cy}" r="26.5" fill="none" stroke="#f7c873" stroke-width="1.8" />
+            <text x="${cx}" y="${cy - 8}" fill="rgba(255,255,255,0.6)" font-family="var(--font-mono)" font-size="7.5" font-weight="700" text-anchor="middle">${stickId.toUpperCase()}</text>
+          </g>
+          <g class="${spotCls(pressId)}" data-id="${pressId}">
+            <circle cx="${cx}" cy="${cy + 5}" r="9.5" fill="rgba(12,13,17,0.72)" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
+            <circle class="spot-ring" cx="${cx}" cy="${cy + 5}" r="10.5" fill="none" stroke="#f7c873" stroke-width="1.6" />
+            <text x="${cx}" y="${cy + 5.5}" fill="#f2f3f5" font-family="var(--font-mono)" font-size="7.8" font-weight="700" text-anchor="middle" dominant-baseline="central">${pressId.toUpperCase()}</text>
+          </g>
+        `;
+      };
+
+      // 3D Crystal Dome Face Buttons (with crescent specular reflection + PS5 clear acrylic symbols)
+      const render3dFaceBtn = (id, cx, cy) => {
+        const domeFill = ps ? "url(#psCrystalDome)" : "url(#crystalKeyDome)";
+        const textFill = ps ? "#22252e" : "#f4f5f7";
+        let glyphEl = "";
+        if (!ps) {
+          // Subtle classic Xbox ABXY color tint or crisp porcelain
+          const tint = state.device === "xbox"
+            ? (id === "south" ? "#6ee7a8" : id === "east" ? "#fca5a5" : id === "west" ? "#93c5fd" : "#fde08d")
+            : textFill;
+          glyphEl = `<text x="${cx}" y="${cy + 0.5}" fill="${tint}" font-family="var(--font-mono)" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central">${capGlyph(id)}</text>`;
+        } else if (id === "north") {
+          glyphEl = `<polygon points="${cx},${cy - 5.2} ${cx - 5.2},${cy + 4.2} ${cx + 5.2},${cy + 4.2}" fill="none" stroke="#1f2430" stroke-width="1.7" stroke-linejoin="round" />`;
+        } else if (id === "east") {
+          glyphEl = `<circle cx="${cx}" cy="${cy}" r="5" fill="none" stroke="#c93b4b" stroke-width="1.7" />`;
+        } else if (id === "south") {
+          glyphEl = `<path d="M${cx - 4.4} ${cy - 4.4} L${cx + 4.4} ${cy + 4.4} M${cx + 4.4} ${cy - 4.4} L${cx - 4.4} ${cy + 4.4}" stroke="#3b76d4" stroke-width="1.8" stroke-linecap="round" />`;
+        } else {
+          glyphEl = `<rect x="${cx - 4.4}" y="${cy - 4.4}" width="8.8" height="8.8" rx="1.2" fill="none" stroke="#b052a8" stroke-width="1.7" />`;
+        }
+
+        return `
+          <g class="${spotCls(id)}" data-id="${id}">
+            <circle cx="${cx}" cy="${cy}" r="14.2" fill="#101216" opacity="0.65" />
+            <circle cx="${cx}" cy="${cy}" r="12.6" fill="${domeFill}" stroke="rgba(255,255,255,0.3)" stroke-width="1.1" filter="url(#partDrop)" />
+            <!-- Glass Crescent Specular Highlight -->
+            <path d="M${cx - 7.5} ${cy - 4.5} A 9.5 9.5 0 0 1 ${cx + 7.5} ${cy - 4.5}" fill="none" stroke="#ffffff" stroke-opacity="${ps ? 0.85 : 0.35}" stroke-width="1.4" stroke-linecap="round" />
+            <circle class="spot-ring" cx="${cx}" cy="${cy}" r="14.5" fill="none" stroke="#f7c873" stroke-width="1.8" />
+            ${glyphEl}
+          </g>
+        `;
+      };
+
+      // Sculpted Metallic Dish D-Pad
+      const dcx = pt.dup.x;
+      const dcy = pt.dleft.y;
+      const dpadDish = `
+        <circle cx="${dcx}" cy="${dcy}" r="28" fill="url(#stickWell)" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+      `;
+      const renderDpadArm = (id, x, y, arrow) => `
+        <g class="${spotCls(id)}" data-id="${id}">
+          <rect x="${x - 8}" y="${y - 8}" width="16" height="16" rx="4.2" fill="${ps ? "url(#psCrystalDome)" : "url(#crystalKeyDome)"}" stroke="rgba(255,255,255,0.26)" stroke-width="1" filter="url(#partDrop)" />
+          <rect class="spot-ring" x="${x - 9.5}" y="${y - 9.5}" width="19" height="19" rx="5.5" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="${x}" y="${y + 0.5}" fill="${ps ? "#1f2430" : "#e8eaef"}" font-family="var(--font-mono)" font-size="9.5" font-weight="700" text-anchor="middle" dominant-baseline="central">${arrow}</text>
+        </g>
+      `;
+
+      document.getElementById("padSvg").innerHTML = `
+        ${defs}
+        ${studioShadows}
+        ${shoulders}
+        ${chassis}
+        ${dpadDish}
+        ${render3dStick("ls", "l3", pt.ls.x, pt.ls.y)}
+        ${render3dStick("rs", "r3", pt.rs.x, pt.rs.y)}
+        ${renderDpadArm("dup", pt.dup.x, pt.dup.y, "↑")}
+        ${renderDpadArm("dleft", pt.dleft.x, pt.dleft.y, "←")}
+        ${renderDpadArm("dright", pt.dright.x, pt.dright.y, "→")}
+        ${renderDpadArm("ddown", pt.ddown.x, pt.ddown.y, "↓")}
+        ${render3dFaceBtn("north", pt.north.x, pt.north.y)}
+        ${render3dFaceBtn("west", pt.west.x, pt.west.y)}
+        ${render3dFaceBtn("east", pt.east.x, pt.east.y)}
+        ${render3dFaceBtn("south", pt.south.x, pt.south.y)}
+
+        <!-- Sculpted System Pill Buttons (Back / Start) -->
+        <g class="${spotCls("back")}" data-id="back">
+          <rect x="${pt.back.x - 10.5}" y="${pt.back.y - 6.5}" width="21" height="13" rx="6.5" fill="url(#crystalKeyDome)" stroke="rgba(255,255,255,0.28)" stroke-width="1" filter="url(#partDrop)" />
+          <rect class="spot-ring" x="${pt.back.x - 12}" y="${pt.back.y - 8}" width="24" height="16" rx="8" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="${pt.back.x}" y="${pt.back.y + 0.5}" fill="#f0f2f6" font-family="var(--font-mono)" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="central">${ns1 || ns2 ? "−" : "••"}</text>
+        </g>
+        <g class="${spotCls("start")}" data-id="start">
+          <rect x="${pt.start.x - 10.5}" y="${pt.start.y - 6.5}" width="21" height="13" rx="6.5" fill="url(#crystalKeyDome)" stroke="rgba(255,255,255,0.28)" stroke-width="1" filter="url(#partDrop)" />
+          <rect class="spot-ring" x="${pt.start.x - 12}" y="${pt.start.y - 8}" width="24" height="16" rx="8" fill="none" stroke="#f7c873" stroke-width="1.6" />
+          <text x="${pt.start.x}" y="${pt.start.y + 0.5}" fill="#f0f2f6" font-family="var(--font-mono)" font-size="8.5" font-weight="700" text-anchor="middle" dominant-baseline="central">${ns1 || ns2 ? "+" : "≡"}</text>
+        </g>
+
+        ${leaders}
+      `;
+
+      // Interactive Hover & Click Synchronization between 3D SVG & Keycap Rows
+      document.querySelectorAll(".pin-item, .pad-spot").forEach((el) => {
+        const id = el.dataset.id;
+        el.addEventListener("mouseenter", () => {
+          state.hoveredKey = id;
+          syncHoverHighlight();
+        });
+        el.addEventListener("mouseleave", () => {
+          state.hoveredKey = null;
+          syncHoverHighlight();
+        });
+        el.addEventListener("click", () => openKeyDrawer(id));
+      });
+    }
+
+    function syncHoverHighlight() {
+      document.querySelectorAll(".pin-item, .pad-spot").forEach((el) => {
+        el.classList.toggle("hovered", el.dataset.id === state.hoveredKey);
+      });
+    }
+
+    function openKeyDrawer(id) {
+      state.editingKey = id;
+      state.recording = false;
+      renderPadStage();
+      renderDrawer();
+      document.getElementById("keyDrawer").classList.add("open");
+      document.getElementById("drawerScrim").classList.add("open");
+    }
+
+    function closeKeyDrawer() {
+      state.editingKey = null;
+      state.recording = false;
+      document.getElementById("keyDrawer").classList.remove("open");
+      document.getElementById("drawerScrim").classList.remove("open");
+      renderPadStage();
+    }
+
+    function renderDrawer() {
+      if (!state.editingKey) return;
+      const cur = state.layers[state.layer][state.editingKey];
+      document.getElementById("drawerCap").textContent = capGlyph(state.editingKey);
+      document.getElementById("drawerKeyName").textContent = `${cur.key} · ${cur.act}`;
+
+      const recBtn = document.getElementById("btnRecordKey");
+      recBtn.classList.toggle("recording", state.recording);
+      document.getElementById("recordBtnText").textContent = state.recording ? "请按键盘或鼠标…" : "按键盘 / 鼠标录制";
+
+      document.getElementById("actionGrid").innerHTML = QUICK_ACTIONS.map((a) => `
+        <button type="button" class="act-cell ${a.key === cur.key && a.act === cur.act ? "active" : ""}" data-k="${a.key}" data-a="${a.act}">
+          <span>${a.act}</span>
+          <span class="num">${a.key}</span>
+        </button>
+      `).join("");
+
+      document.querySelectorAll("#actionGrid .act-cell").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          cur.key = btn.dataset.k;
+          cur.act = btn.dataset.a;
+          state.recording = false;
+          renderPadStage();
+          renderDrawer();
+          renderHudBar();
+        });
+      });
+
+      document.querySelectorAll("#triggerSeg .sub-opt").forEach((b) => {
+        b.classList.toggle("active", b.dataset.trig === cur.trig);
+      });
+    }
+
+    /* ==========================================================================
+       Screen 2: Oscilloscope Curve & Dynamic Metallic Slider Fill
+       ========================================================================== */
+    function updateSliderFill(el) {
+      const min = Number(el.min);
+      const max = Number(el.max);
+      const val = Number(el.value);
+      const pct = ((val - min) / (max - min)) * 100;
+      el.style.setProperty("--fill", `${pct.toFixed(1)}%`);
+    }
+
+    function syncAllSliderFills() {
+      document.querySelectorAll('input[type="range"]').forEach(updateSliderFill);
+    }
+
+    function curveY(x) {
+      const dz = state.deadzone / 100;
+      if (x <= dz) return 0;
+      return Math.pow((x - dz) / (1 - dz), state.gamma);
+    }
+
+    function renderCurve() {
+      const x0 = 28, y0 = 246, w = 324, h = 220;
+      const dzW = (state.deadzone / 100) * w;
+      document.getElementById("dzBand").setAttribute("width", dzW.toFixed(1));
+      document.getElementById("dzEdge").setAttribute("x1", (x0 + dzW).toFixed(1));
+      document.getElementById("dzEdge").setAttribute("x2", (x0 + dzW).toFixed(1));
+
+      const pts = [];
+      for (let i = 0; i <= 54; i++) {
+        const t = i / 54;
+        const px = x0 + t * w;
+        const py = y0 - curveY(t) * h;
+        pts.push(`${i === 0 ? "M" : "L"}${px.toFixed(1)},${py.toFixed(1)}`);
+      }
+      const d = pts.join(" ");
+      document.getElementById("curvePath").setAttribute("d", d);
+      document.getElementById("curveArea").setAttribute("d", `${d} L${x0 + w},${y0} L${x0},${y0} Z`);
+
+      const dotX = x0 + state.sampleX * w;
+      const dotY = y0 - curveY(state.sampleX) * h;
+      document.getElementById("curveDot").setAttribute("cx", dotX.toFixed(1));
+      document.getElementById("curveDot").setAttribute("cy", dotY.toFixed(1));
+      document.getElementById("curveDotHalo").setAttribute("cx", dotX.toFixed(1));
+      document.getElementById("curveDotHalo").setAttribute("cy", dotY.toFixed(1));
+      const cross = document.getElementById("curveCrossV");
+      cross.setAttribute("x1", dotX.toFixed(1));
+      cross.setAttribute("x2", dotX.toFixed(1));
+      cross.setAttribute("y2", dotY.toFixed(1));
+
+      document.getElementById("curveReadout").textContent = `${state.sens} · γ ${state.gamma.toFixed(2)}`;
+      document.getElementById("lblSens").textContent = state.sens;
+      document.getElementById("lblYRatio").textContent = `${state.yRatio.toFixed(2)}×`;
+      document.getElementById("lblGamma").textContent = state.gamma.toFixed(2);
+      document.getElementById("lblCursor").textContent = state.cursorSens;
+      document.getElementById("lblDeadzone").textContent = `${state.deadzone}%`;
+      document.getElementById("lblTrig").textContent = `${state.triggerThres}%`;
+
+      document.querySelectorAll("#speedPresets .num-pill").forEach((p) => {
+        p.classList.toggle("active", Number(p.dataset.spd) === state.sens);
+      });
+      syncAllSliderFills();
+    }
+
+    /* ==========================================================================
+       Screen 3: Liquid Frosted Glass HUD Bar Renderer
+       ========================================================================== */
+    function renderHudBar() {
+      const bar = document.getElementById("hudOverlayBar");
+      bar.style.setProperty("--hud-alpha", (state.hudAlpha / 100).toFixed(2));
+      bar.className = `hud-bar ${state.hudPos}`;
+      if (!state.hudOn) bar.classList.add("off");
+
+      const showRb = state.hudHoldRb;
+      const expanded = showRb || state.hudMode === "expanded";
+      if (expanded) bar.classList.add("expanded-grid");
+
+      const m = showRb ? state.layers.rb : state.layers.base;
+      const items = showRb
+        ? [
+            { id: "west", act: m.west.act, hi: true },
+            { id: "east", act: m.east.act, hi: true },
+            { id: "north", act: m.north.act, hi: true },
+            { id: "south", act: m.south.act, hi: true },
+            { id: "lt", act: m.lt.act, hi: true },
+            { id: "rt", act: m.rt.act, hi: true }
+          ]
+        : expanded
+        ? [
+            { id: "west", act: m.west.act },
+            { id: "north", act: m.north.act },
+            { id: "south", act: m.south.act },
+            { id: "lb", act: m.lb.act },
+            { id: "rt", act: m.rt.act },
+            { id: "rb", act: "更多", hi: true }
+          ]
+        : [
+            { id: "west", act: m.west.act },
+            { id: "north", act: m.north.act },
+            { id: "lb", act: m.lb.act },
+            { id: "rt", act: m.rt.act },
+            { id: "rb", act: "更多", hi: true }
+          ];
+
+      bar.innerHTML = items.map((it) => `
+        <span class="hud-unit">
+          <span class="hud-key ${it.hi ? "amber" : ""}">${capGlyph(it.id)}</span>
+          <span>${it.act}</span>
+        </span>
+      `).join("");
+
+      document.getElementById("btnTopHud").classList.toggle("active", state.hudOn);
+      document.getElementById("swHudOn").setAttribute("aria-checked", state.hudOn ? "true" : "false");
+      document.getElementById("btnHudHotkey").textContent = state.hudHotkey;
+      document.getElementById("lblHudAlpha").textContent = `${state.hudAlpha}%`;
+      syncAllSliderFills();
+    }
+
+    /* ==========================================================================
+       Event Wiring
+       ========================================================================== */
+    function closeAllPopovers() {
+      document.querySelectorAll(".popover").forEach((p) => p.classList.remove("open"));
+    }
+
+    function setDevice(dev) {
+      state.device = dev;
+      const names = {
+        xbox: "Xbox Wireless Controller",
+        ps5: "DualSense Wireless Controller",
+        ns1: "Switch Pro Controller",
+        ns2: state.ns2Ble ? "Switch 2 Pro · BLE" : "Switch 2 Pro Controller"
+      };
+      document.getElementById("currentDeviceLabel").textContent = names[dev];
+      document.querySelectorAll("#devicePopover .menu-item[data-dev]").forEach((m) => {
+        m.classList.toggle("selected", m.dataset.dev === dev);
+      });
+      document.getElementById("nsCapSwitchRow").style.display = dev === "ns1" || dev === "ns2" ? "flex" : "none";
+      renderPadStage();
+      renderDrawer();
+      renderHudBar();
+    }
+
+    function applyPreset(p) {
+      state.preset = p;
+      state.layers = defaultLayers();
+      if (p === "ns") {
+        state.layers.base.east = { key: "F", act: "拾取", trig: "long" };
+        state.layers.base.south = { key: "Q", act: "表情", trig: "tap" };
+        state.layers.base.west = { key: "Space", act: "跳跃", trig: "tap" };
+        if (state.device !== "ns1" && state.device !== "ns2") setDevice("ns2");
+      } else if (p === "ps5") {
+        setDevice("ps5");
+      }
+      const titles = { default: "默认推荐", ns: "任天堂习惯", ps5: "PlayStation 习惯" };
+      document.getElementById("presetBtnText").textContent = titles[p];
+      document.querySelectorAll("#presetPopover .menu-item").forEach((m) => {
+        m.classList.toggle("selected", m.dataset.preset === p);
+      });
+      renderPadStage();
+      renderDrawer();
+      renderHudBar();
+    }
+
+    function init() {
+      const togglePop = (btnId, popId) => {
+        document.getElementById(btnId).addEventListener("click", (e) => {
+          e.stopPropagation();
+          const pop = document.getElementById(popId);
+          const wasOpen = pop.classList.contains("open");
+          closeAllPopovers();
+          if (!wasOpen) pop.classList.add("open");
+        });
+      };
+      togglePop("btnDeviceMenu", "devicePopover");
+      togglePop("btnGearMenu", "gearPopover");
+      togglePop("btnPresetMenu", "presetPopover");
+
+      document.getElementById("devicePopover").addEventListener("click", (e) => e.stopPropagation());
+      document.getElementById("gearPopover").addEventListener("click", (e) => e.stopPropagation());
+      window.addEventListener("click", closeAllPopovers);
+
+      document.querySelectorAll("#devicePopover .menu-item[data-dev]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setDevice(btn.dataset.dev);
+          if (btn.dataset.dev !== "ns1" && btn.dataset.dev !== "ns2") closeAllPopovers();
+        });
+      });
+
+      document.querySelectorAll("#nsCapSwitchRow .sub-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.nsCap = btn.dataset.nscap;
+          document.querySelectorAll("#nsCapSwitchRow .sub-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          renderPadStage();
+          renderDrawer();
+          renderHudBar();
+        });
+      });
+
+      // Switch 2 BLE Modal
+      const bleModal = document.getElementById("bleModalBackdrop");
+      document.getElementById("btnOpenBleModal").addEventListener("click", () => {
+        closeAllPopovers();
+        bleModal.classList.add("open");
+      });
+      bleModal.addEventListener("click", (e) => {
+        if (e.target === bleModal) bleModal.classList.remove("open");
+      });
+      document.getElementById("btnBleConnect").addEventListener("click", (e) => {
+        state.ns2Ble = true;
+        e.target.textContent = "已连接";
+        setDevice("ns2");
+        setTimeout(() => bleModal.classList.remove("open"), 420);
+      });
+
+      // Topbar Segmented Tabs
+      document.querySelectorAll(".seg-tab[data-screen]").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          state.screen = tab.dataset.screen;
+          closeKeyDrawer();
+          document.querySelectorAll(".seg-tab[data-screen]").forEach((t) => {
+            const on = t === tab;
+            t.classList.toggle("active", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          document.querySelectorAll(".screen").forEach((s) => {
+            s.classList.toggle("active", s.id === `screen-${state.screen}`);
+          });
+        });
+      });
+
+      document.getElementById("btnTopHud").addEventListener("click", () => {
+        state.hudOn = !state.hudOn;
+        renderHudBar();
+      });
+
+      document.getElementById("btnRunState").addEventListener("click", () => {
+        state.running = !state.running;
+        document.getElementById("btnRunState").classList.toggle("paused", !state.running);
+        document.getElementById("runDot").classList.toggle("paused", !state.running);
+        document.getElementById("deviceDot").classList.toggle("paused", !state.running);
+        document.getElementById("runText").textContent = state.running ? "运行中" : "已暂停";
+      });
+
+      document.getElementById("btnToggleTheme").addEventListener("click", () => {
+        const html = document.documentElement;
+        const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+        document.getElementById("themeValText").textContent = next === "dark" ? "暗色金属" : "银白工作室";
+        renderPadStage();
+      });
+
+      document.getElementById("btnToggleAutoGame").addEventListener("click", () => {
+        state.autoGameOnly = !state.autoGameOnly;
+        document.getElementById("autoGameText").textContent = state.autoGameOnly ? "已开启" : "全局";
+      });
+
+      document.getElementById("btnExportCfg").addEventListener("click", () => {
+        closeAllPopovers();
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "petit-planet-gamepad.json";
+        a.click();
+      });
+      document.getElementById("btnImportCfg").addEventListener("click", () => {
+        closeAllPopovers();
+        document.getElementById("fileImportInput").click();
+      });
+      document.getElementById("fileImportInput").addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const d = JSON.parse(r.result);
+            if (d.layers) state.layers = d.layers;
+            if (d.sens) state.sens = Number(d.sens);
+            renderPadStage();
+            renderCurve();
+            renderHudBar();
+          } catch {}
+        };
+        r.readAsText(f);
+      });
+      document.getElementById("btnResetAll").addEventListener("click", () => {
+        closeAllPopovers();
+        applyPreset("default");
+      });
+
+      // Screen 1 Sub-controls
+      document.querySelectorAll("#layerGroup .sub-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.layer = btn.dataset.layer;
+          document.querySelectorAll("#layerGroup .sub-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          renderPadStage();
+          renderDrawer();
+        });
+      });
+
+      document.getElementById("btnToggleBackPaddles").addEventListener("click", (e) => {
+        state.showBack = !state.showBack;
+        e.currentTarget.classList.toggle("active", state.showBack);
+        renderPadStage();
+      });
+
+      document.querySelectorAll("#presetPopover .menu-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          applyPreset(btn.dataset.preset);
+          closeAllPopovers();
+        });
+      });
+
+      // Slide-over Drawer
+      document.getElementById("drawerScrim").addEventListener("click", closeKeyDrawer);
+      document.getElementById("btnCloseDrawer").addEventListener("click", closeKeyDrawer);
+
+      document.getElementById("btnRecordKey").addEventListener("click", () => {
+        state.recording = !state.recording;
+        renderDrawer();
+      });
+      document.getElementById("keyDrawer").addEventListener("mousedown", (e) => {
+        if (!state.recording || e.target.closest("#btnRecordKey")) return;
+        if (e.button === 0 || e.button === 2) {
+          e.preventDefault();
+          const cur = state.layers[state.layer][state.editingKey];
+          cur.key = e.button === 0 ? "左键" : "右键";
+          cur.act = e.button === 0 ? "使用" : "冲刺";
+          state.recording = false;
+          renderPadStage();
+          renderDrawer();
+          renderHudBar();
+        }
+      });
+
+      document.querySelectorAll("#triggerSeg .sub-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!state.editingKey) return;
+          state.layers[state.layer][state.editingKey].trig = btn.dataset.trig;
+          renderDrawer();
+        });
+      });
+
+      document.getElementById("btnResetKey").addEventListener("click", () => {
+        if (!state.editingKey) return;
+        state.layers[state.layer][state.editingKey] = { ...defaultLayers()[state.layer][state.editingKey] };
+        renderPadStage();
+        renderDrawer();
+        renderHudBar();
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (state.recording && state.editingKey) {
+          e.preventDefault();
+          if (e.key === "Escape") {
+            state.recording = false;
+            renderDrawer();
+            return;
+          }
+          const k = e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+          const hit = QUICK_ACTIONS.find((a) => a.key.toUpperCase() === k.toUpperCase());
+          const cur = state.layers[state.layer][state.editingKey];
+          cur.key = k;
+          cur.act = hit ? hit.act : "自定义";
+          state.recording = false;
+          renderPadStage();
+          renderDrawer();
+          renderHudBar();
+          return;
+        }
+        if (state.recordingHudKey) {
+          e.preventDefault();
+          state.recordingHudKey = false;
+          if (e.key !== "Escape") {
+            state.hudHotkey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+          }
+          renderHudBar();
+          return;
+        }
+        if (e.key === "Escape") {
+          closeKeyDrawer();
+          bleModal.classList.remove("open");
+        } else if (e.key === state.hudHotkey || e.key === "F9") {
+          e.preventDefault();
+          state.hudOn = !state.hudOn;
+          renderHudBar();
+        } else if (e.key === "F10") {
+          e.preventDefault();
+          document.getElementById("btnRunState").click();
+        }
+      });
+
+      // Screen 2 Curve & Faders
+      const bindRange = (id, prop) => {
+        const el = document.getElementById(id);
+        el.addEventListener("input", () => {
+          state[prop] = Number(el.value);
+          renderCurve();
+        });
+      };
+      bindRange("rngSens", "sens");
+      bindRange("rngYRatio", "yRatio");
+      bindRange("rngGamma", "gamma");
+      bindRange("rngCursor", "cursorSens");
+      bindRange("rngDeadzone", "deadzone");
+      bindRange("rngTrig", "triggerThres");
+
+      document.querySelectorAll("#speedPresets .num-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.sens = Number(btn.dataset.spd);
+          document.getElementById("rngSens").value = state.sens;
+          renderCurve();
+        });
+      });
+
+      const cSvg = document.getElementById("curveSvg");
+      let draggingCurve = false;
+      const moveSample = (clientX) => {
+        const r = cSvg.getBoundingClientRect();
+        const rel = ((clientX - r.left) / r.width) * 380;
+        state.sampleX = Math.max(0, Math.min(1, (rel - 28) / 324));
+        renderCurve();
+      };
+      cSvg.addEventListener("pointerdown", (e) => {
+        draggingCurve = true;
+        cSvg.setPointerCapture(e.pointerId);
+        moveSample(e.clientX);
+      });
+      cSvg.addEventListener("pointermove", (e) => {
+        if (draggingCurve) moveSample(e.clientX);
+      });
+      cSvg.addEventListener("pointerup", () => { draggingCurve = false; });
+
+      const bindSw = (id, fn) => {
+        const el = document.getElementById(id);
+        el.addEventListener("click", () => {
+          const next = el.getAttribute("aria-checked") !== "true";
+          el.setAttribute("aria-checked", next ? "true" : "false");
+          if (fn) fn(next);
+        });
+      };
+      bindSw("swInvertY");
+      bindSw("swRumble");
+      bindSw("swHudOn", (v) => {
+        state.hudOn = v;
+        renderHudBar();
+      });
+
+      document.getElementById("btnMoreView").addEventListener("click", () => {
+        const open = document.getElementById("moreViewBody").classList.toggle("open");
+        document.getElementById("moreArrow").textContent = open ? "▾" : "▸";
+      });
+
+      // Screen 3 HUD Controls
+      document.getElementById("btnHudHotkey").addEventListener("click", (e) => {
+        state.recordingHudKey = true;
+        e.currentTarget.textContent = "按键…";
+      });
+
+      document.getElementById("rngHudAlpha").addEventListener("input", (e) => {
+        state.hudAlpha = Number(e.target.value);
+        renderHudBar();
+      });
+
+      document.querySelectorAll("#hudPosPicker .anchor-dot").forEach((dot) => {
+        dot.addEventListener("click", () => {
+          state.hudPos = dot.dataset.pos;
+          document.querySelectorAll("#hudPosPicker .anchor-dot").forEach((d) => d.classList.toggle("active", d === dot));
+          renderHudBar();
+        });
+      });
+
+      document.querySelectorAll("#hudModeSeg .sub-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.hudMode = btn.dataset.hmode;
+          document.querySelectorAll("#hudModeSeg .sub-opt").forEach((b) => b.classList.toggle("active", b === btn));
+          renderHudBar();
+        });
+      });
+
+      const holdBtn = document.getElementById("btnHoldRbPreview");
+      const setHold = (v) => {
+        state.hudHoldRb = v;
+        holdBtn.classList.toggle("holding", v);
+        renderHudBar();
+      };
+      holdBtn.addEventListener("pointerdown", () => setHold(true));
+      holdBtn.addEventListener("pointerup", () => setHold(false));
+      holdBtn.addEventListener("pointerleave", () => { if (state.hudHoldRb) setHold(false); });
+    }
+
+    init();
+    renderPadStage();
+    renderCurve();
+    renderHudBar();
+  </script>
+</body>
+</html>

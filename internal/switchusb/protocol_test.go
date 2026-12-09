@@ -42,8 +42,8 @@ func TestDecodeReportStickCenterAndMaximum(t *testing.T) {
 		}
 	}
 	for _, axis := range []int{1, 3} {
-		if math.Abs(state.Axes[axis]+normalizeStick(4095)) > 1e-12 {
-			t.Errorf("maximum Y axis %d = %v, want %v", axis, state.Axes[axis], -normalizeStick(4095))
+		if math.Abs(state.Axes[axis]-normalizeStick(4095)) > 1e-12 {
+			t.Errorf("maximum Y axis %d = %v, want %v", axis, state.Axes[axis], normalizeStick(4095))
 		}
 	}
 }
@@ -57,8 +57,8 @@ func TestDecodeReportAsymmetricAxes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := [4]float64{
-		normalizeStick(0xabc), -normalizeStick(0x5ae),
-		normalizeStick(0x321), -normalizeStick(0x654),
+		normalizeStick(0xabc), normalizeStick(0x5ae),
+		normalizeStick(0x321), normalizeStick(0x654),
 	}
 	for index := range want {
 		if math.Abs(state.Axes[index]-want[index]) > 1e-12 {
@@ -73,6 +73,17 @@ func TestDecodeReportRejectsShortAndUnknownReports(t *testing.T) {
 	}
 	if _, err := decodeReport("switch2-usb:unknown", "device", 0xffff, make([]byte, inputReportBytes)); err == nil {
 		t.Fatal("unknown product unexpectedly decoded")
+	}
+}
+
+func TestSupportedUSBProducts(t *testing.T) {
+	for _, product := range []uint16{productPro, productLeft, productRight, productGamepad} {
+		if !supportsProduct(product) {
+			t.Errorf("product %#04x not supported", product)
+		}
+	}
+	if supportsProduct(0x2068) {
+		t.Fatal("unlisted product unexpectedly supported")
 	}
 }
 
