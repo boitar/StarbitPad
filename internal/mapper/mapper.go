@@ -9,13 +9,13 @@ import (
 	"example.com/petit-planet-suite/internal/config"
 	"example.com/petit-planet-suite/internal/input"
 	"example.com/petit-planet-suite/internal/model"
+	"example.com/petit-planet-suite/internal/quickmenu"
 )
 
 const (
 	tapDuration    = 55 * time.Millisecond
 	longDelay      = 380 * time.Millisecond
 	shortLimit     = 380 * time.Millisecond
-	rbTapLimit     = 320 * time.Millisecond
 	firstStepDelta = 4 * time.Millisecond
 	maxStepDelta   = 100 * time.Millisecond
 )
@@ -27,18 +27,20 @@ var physicalButtons = []string{
 }
 
 type Output struct {
-	Events        []input.ActionEvent `json:"events"`
-	Pressed       []string            `json:"pressed"`
-	Released      []string            `json:"released"`
-	MouseX        int                 `json:"mouseX"`
-	MouseY        int                 `json:"mouseY"`
-	Wheels        []int               `json:"wheels"`
-	Layer         string              `json:"layer"`
-	CursorMode    bool                `json:"cursorMode"`
-	ToolRing      bool                `json:"toolRing"`
-	ToggleCursor  bool                `json:"toggleCursor"`
-	TogglePause   bool                `json:"togglePause"`
-	ToggleOverlay bool                `json:"toggleOverlay"`
+	Events        []input.ActionEvent  `json:"events"`
+	Pressed       []string             `json:"pressed"`
+	Released      []string             `json:"released"`
+	MouseX        int                  `json:"mouseX"`
+	MouseY        int                  `json:"mouseY"`
+	Wheels        []int                `json:"wheels"`
+	Layer         string               `json:"layer"`
+	CursorMode    bool                 `json:"cursorMode"`
+	ToolRing      bool                 `json:"toolRing"`
+	ToggleCursor  bool                 `json:"toggleCursor"`
+	TogglePause   bool                 `json:"togglePause"`
+	ToggleOverlay bool                 `json:"toggleOverlay"`
+	QuickMenu     model.QuickMenuState `json:"quickMenu"`
+	ScreenClick   *model.MenuSector    `json:"screenClick,omitempty"`
 }
 
 type Engine struct {
@@ -52,17 +54,15 @@ type Engine struct {
 	lastStep         time.Time
 	lastPauseChord   bool
 	lastOverlayChord bool
-	lastCursorChord  bool
 	menuMode         bool
 	slowMode         bool
 	altReleased      bool
 	specialPressed   map[string]bool
-	rbPressedAt      time.Time
-	rbUsed           bool
 	fractionX        float64
 	fractionY        float64
 	smoothX          float64
 	smoothY          float64
+	quick            *quickmenu.Machine
 }
 
 func NewEngine() *Engine {
@@ -74,6 +74,7 @@ func NewEngine() *Engine {
 		consumedButtons: make(map[string]bool),
 		wheelDue:        make(map[string]time.Time),
 		specialPressed:  make(map[string]bool),
+		quick:           quickmenu.New(),
 	}
 }
 
@@ -91,13 +92,12 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	var output Output
 	pauseChord := buttons["back"] && buttons["start"]
 	overlayChord := buttons["back"] && buttons["lb"]
-	cursorChord := buttons["rb"] && buttons["r3"]
 	canMap := active && settings.MappingEnabled && !pauseChord
+	quick := e.quick.Step(buttons, finiteAxis(pad.Axes[2]), finiteAxis(pad.Axes[3]), settings.QuickMenu, canMap, now)
+	output.QuickMenu = quick.State
 	output.TogglePause = pauseChord && !e.lastPauseChord
 	output.ToggleOverlay = overlayChord && !e.lastOverlayChord
-	output.ToggleCursor = canMap && cursorChord && !e.lastCursorChord
 	e.lastPauseChord, e.lastOverlayChord = pauseChord, overlayChord
-	e.lastCursorChord = cursorChord
 	for _, button := range physicalButtons {
 		down := buttons[button]
 		wasDown := e.previousButtons[button]
@@ -107,26 +107,16 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 			} else {
 				e.consumedButtons[button] = true
 			}
-			if button == "rb" {
-				e.rbPressedAt = now
-				e.rbUsed = false
-			}
 		}
 	}
-	if output.ToggleCursor {
-		e.menuMode = !e.menuMode
-		e.altReleased = false
-		e.rbUsed = true
-	}
-
 	baseLayer := "base"
-	if buttons["rb"] {
+	if buttons["rb"] && settings.QuickMenu.Enabled {
 		baseLayer = "rb"
 	}
 	toolRing := false
 	if canMap {
 		for _, button := range physicalButtons {
-			if !buttons[button] || e.consumedButtons[button] || (button == "lb" && overlayChord) {
+			if !buttons[button] || quick.Blocked[button] || e.consumedButtons[button] || (button == "lb" && overlayChord) {
 				continue
 			}
 			action := config.Binding(settings, baseLayer, button)
@@ -141,17 +131,17 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	if !toolRing && !buttons["rb"] && (e.menuMode || cursorDetected) {
 		lookupLayer = "menu"
 	}
-	if !cursorChord && canMap {
+	if canMap {
 		for _, button := range physicalButtons {
 			action := config.Binding(settings, lookupLayer, button)
-			if action.Key == config.ActionToggleAltCursor && buttons[button] && !e.previousButtons[button] && !e.consumedButtons[button] {
+			if action.Key == config.ActionToggleAltCursor && buttons[button] && !quick.Blocked[button] && !e.previousButtons[button] && !e.consumedButtons[button] {
 				e.menuMode = !e.menuMode
 				e.altReleased = false
 				output.ToggleCursor = true
 			}
 		}
 	}
-	effectiveCursorMode := !toolRing && (!buttons["rb"] || cursorChord) && (e.menuMode || cursorDetected)
+	effectiveCursorMode := !toolRing && (!buttons["rb"] || !settings.QuickMenu.Enabled && e.menuMode) && (e.menuMode || cursorDetected)
 	layer := baseLayer
 	if effectiveCursorMode {
 		layer = "menu"
@@ -166,9 +156,6 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				e.consumedButtons[button] = true
 			}
 		}
-		if cursorChord {
-			e.consumedButtons["rb"], e.consumedButtons["r3"] = true, true
-		}
 	}
 
 	if pauseChord {
@@ -177,17 +164,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	if overlayChord {
 		e.consumedButtons["back"], e.consumedButtons["lb"] = true, true
 	}
-	if cursorChord {
-		e.consumedButtons["rb"], e.consumedButtons["r3"] = true, true
-	}
 
-	if buttons["rb"] {
-		for _, button := range physicalButtons {
-			if button != "rb" && button != "r3" && buttons[button] {
-				e.rbUsed = true
-			}
-		}
-	}
 	desired := make(map[string]bool)
 	if !canMap {
 		e.pulses = make(map[string]time.Time)
@@ -200,7 +177,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 		e.wheelDue = make(map[string]time.Time)
 		clear(e.specialPressed)
 	} else {
-		if !buttons["rb"] && e.previousButtons["rb"] && !e.consumedButtons["rb"] && !e.rbUsed && !e.rbPressedAt.IsZero() && now.Sub(e.rbPressedAt) < rbTapLimit {
+		if quick.Tap {
 			action := settings.Layers["base"]["rb"]
 			if action.Mode == "tap" {
 				switch action.Key {
@@ -219,6 +196,17 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				}
 			}
 		}
+		if quick.Action != nil {
+			if quick.Action.Kind == "screen_click" {
+				output.ScreenClick = quick.Action
+			} else if quick.Action.Key == config.ActionToggleAltCursor {
+				e.menuMode = !e.menuMode
+				e.altReleased = false
+				output.ToggleCursor = true
+			} else {
+				e.addPulse(quick.Action.Key, now)
+			}
+		}
 		x, y := finiteAxis(pad.Axes[0]), finiteAxis(pad.Axes[1])
 		for _, key := range OctantKeys(x, y, settings.LeftDeadzone) {
 			desired[key] = true
@@ -226,10 +214,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 
 		holdCursor := false
 		for _, button := range physicalButtons {
-			if (button == "back" && (pauseChord || overlayChord)) || (button == "start" && pauseChord) || (button == "lb" && overlayChord) || e.consumedButtons[button] {
-				continue
-			}
-			if button == "r3" && cursorChord {
+			if button == "rb" || quick.Blocked[button] || (button == "back" && (pauseChord || overlayChord)) || (button == "start" && pauseChord) || (button == "lb" && overlayChord) || e.consumedButtons[button] {
 				continue
 			}
 			action := config.Binding(settings, layer, button)
@@ -271,7 +256,12 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 		if !toolRing && ((e.menuMode && !e.altReleased) || holdCursor) {
 			desired["LALT"] = true
 		}
-		output.MouseX, output.MouseY = e.mouseDelta(pad.Axes[2], pad.Axes[3], settings, !toolRing && (effectiveCursorMode || e.slowMode || holdCursor), now)
+		if quick.Captured {
+			e.fractionX, e.fractionY, e.smoothX, e.smoothY = 0, 0, 0, 0
+			e.lastStep = now
+		} else {
+			output.MouseX, output.MouseY = e.mouseDelta(pad.Axes[2], pad.Axes[3], settings, !toolRing && (effectiveCursorMode || e.slowMode || holdCursor), now)
+		}
 	}
 
 	output.Events, output.Pressed, output.Released = e.diff(desired)
@@ -425,6 +415,7 @@ func (e *Engine) mouseDelta(x, y float64, settings model.Settings, slow bool, no
 }
 
 func (e *Engine) Release() Output {
+	e.quick.Cancel()
 	output := Output{Layer: e.previousLayer, CursorMode: e.menuMode}
 	for action := range e.heldActions {
 		output.Events = append(output.Events, input.ActionEvent{Action: action, Down: false})

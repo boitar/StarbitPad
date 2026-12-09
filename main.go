@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"flag"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,22 +35,28 @@ var icon []byte
 var SnapshotChanged = mygo.NewEvent[model.Snapshot]("snapshotChanged")
 
 type Controller struct {
-	mu               sync.RWMutex
-	saveMu           sync.Mutex
-	engineMu         sync.Mutex
-	settings         model.Settings
-	state            model.Snapshot
-	backend          *gamepad.Backend
-	switchUSB        *switchusb.Backend
-	ble              *ble.Controller
-	engine           *mapper.Engine
-	main, hud        *mygo.Window
-	tray             *mygo.Tray
-	configPath       string
-	paused, quitting bool
-	stopped          chan struct{}
-	workerDone       chan struct{}
-	workerStarted    bool
+	mu                  sync.RWMutex
+	saveMu              sync.Mutex
+	engineMu            sync.Mutex
+	settings            model.Settings
+	state               model.Snapshot
+	backend             *gamepad.Backend
+	switchUSB           *switchusb.Backend
+	ble                 *ble.Controller
+	engine              *mapper.Engine
+	main, hud           *mygo.Window
+	menu                *mygo.Window
+	tray                *mygo.Tray
+	configPath          string
+	paused, quitting    bool
+	stopped             chan struct{}
+	workerDone          chan struct{}
+	workerStarted       bool
+	calibrationDeadline time.Time
+	calibrationToken    uint64
+	noticeToken         uint64
+	screenClickBusy     bool
+	screenClickCancel   context.CancelFunc
 }
 
 func copySettings(s model.Settings) model.Settings {
@@ -57,6 +65,7 @@ func copySettings(s model.Settings) model.Settings {
 		layers[layer] = maps.Clone(actions)
 	}
 	s.Layers = layers
+	s.QuickMenu.Sectors = slices.Clone(s.QuickMenu.Sectors)
 	return s
 }
 
@@ -69,6 +78,10 @@ func (c *Controller) Snapshot() model.Snapshot {
 	s.Devices = append([]model.Device{}, s.Devices...)
 	s.BLEDevices = append([]model.BLEDevice{}, s.BLEDevices...)
 	s.Paused, s.OverlayEnabled = c.paused, c.settings.OverlayEnabled
+	s.QuickMenu = c.state.QuickMenu
+	if !c.calibrationDeadline.IsZero() {
+		s.CalibrationRemaining = max(0, int(time.Until(c.calibrationDeadline).Seconds()+0.999))
+	}
 	return s
 }
 
@@ -152,6 +165,97 @@ func (c *Controller) SetOverlayOptions(position string, opacity float64, compact
 		s.OverlayPosition, s.OverlayOpacity, s.OverlayCompact = position, opacity, compact
 	}, false)
 }
+func (c *Controller) SetQuickMenu(menu model.QuickMenu) error {
+	return c.updateSettings(func(s *model.Settings) { s.QuickMenu = menu }, true)
+}
+
+func (c *Controller) StartHomeCalibration() {
+	c.mu.Lock()
+	c.calibrationToken++
+	token := c.calibrationToken
+	c.calibrationDeadline = time.Now().Add(4 * time.Second)
+	c.state.Notice = "请切回游戏，将鼠标停在「返回我家」按钮上（4…）"
+	c.mu.Unlock()
+	go func() {
+		timer := time.NewTimer(4 * time.Second)
+		defer timer.Stop()
+		<-timer.C
+		c.mu.Lock()
+		if token != c.calibrationToken {
+			c.mu.Unlock()
+			return
+		}
+		c.calibrationDeadline = time.Time{}
+		c.mu.Unlock()
+		io := input.NativeScreenIO{}
+		area, err := io.ForegroundClient()
+		if err == nil {
+			var x, y int
+			x, y, err = io.CursorPosition()
+			if err == nil {
+				var point model.ScreenPoint
+				point, err = input.Calibrate(area, x, y)
+				if err == nil {
+					err = c.saveHomeCalibration(token, point)
+				}
+			}
+		}
+		if err == context.Canceled {
+			return
+		} else if err != nil {
+			c.notify("光标不在游戏窗口内，校准已取消，请重试。")
+		} else {
+			c.notify("返回我家位置已校准。")
+		}
+	}()
+}
+
+func (c *Controller) saveHomeCalibration(token uint64, point model.ScreenPoint) error {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if token != c.calibrationToken || c.quitting {
+		return context.Canceled
+	}
+	s := copySettings(c.settings)
+	s.QuickMenu = config.SetHomePoint(s.QuickMenu, point)
+	if err := config.Save(c.configPath, s); err != nil {
+		return err
+	}
+	c.settings = s
+	return nil
+}
+
+func (c *Controller) notify(message string) {
+	c.mu.Lock()
+	c.noticeToken++
+	token := c.noticeToken
+	c.state.Notice = message
+	c.mu.Unlock()
+	go func() {
+		time.Sleep(4 * time.Second)
+		c.mu.Lock()
+		if token == c.noticeToken {
+			c.state.Notice = ""
+		}
+		c.mu.Unlock()
+	}()
+}
+
+func (c *Controller) ClearHomeCalibration() error {
+	c.mu.Lock()
+	c.calibrationToken++
+	c.calibrationDeadline = time.Time{}
+	c.mu.Unlock()
+	if err := c.updateSettings(func(s *model.Settings) {
+		s.QuickMenu = config.SetHomePoint(s.QuickMenu, model.ScreenPoint{})
+	}, false); err != nil {
+		return err
+	}
+	c.notify("返回我家校准已清除。")
+	return nil
+}
 func (c *Controller) TogglePaused() bool {
 	c.engineMu.Lock()
 	defer c.engineMu.Unlock()
@@ -204,8 +308,14 @@ func (c *Controller) setError(err error) {
 }
 
 func (c *Controller) releaseLocked() {
+	if c.screenClickCancel != nil {
+		c.screenClickCancel()
+	}
 	c.engine.ReleaseAll()
 	c.setError(input.Flush())
+	c.mu.Lock()
+	c.state.QuickMenu = model.QuickMenuState{Selected: -1}
+	c.mu.Unlock()
 }
 
 func (c *Controller) stop() {
@@ -217,7 +327,11 @@ func (c *Controller) stop() {
 		return
 	}
 	c.quitting = true
+	c.calibrationToken++
 	c.mu.Unlock()
+	if c.screenClickCancel != nil {
+		c.screenClickCancel()
+	}
 	close(c.stopped)
 	if c.workerStarted {
 		c.engine.ReleaseAll()
@@ -351,8 +465,14 @@ func (c *Controller) run() {
 		if active && settings.MappingEnabled && !out.TogglePause {
 			c.applyOutput(out)
 		} else {
+			if c.screenClickCancel != nil {
+				c.screenClickCancel()
+			}
 			c.setError(input.Flush())
 		}
+		c.mu.Lock()
+		c.state.QuickMenu = out.QuickMenu
+		c.mu.Unlock()
 		c.engineMu.Unlock()
 
 		if feedbackDevice != "" && (now.After(feedbackUntil) || feedbackDevice != pad.ID || !active || paused || !settings.Vibration || !settings.MappingEnabled) {
@@ -398,16 +518,54 @@ func chooseDevice(selected string, devices []model.Device) string {
 }
 
 func (c *Controller) applyOutput(out mapper.Output) {
+	if c.screenClickBusy {
+		return
+	}
 	c.setError(input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}))
+	if out.ScreenClick != nil {
+		if !out.ScreenClick.Calibrated {
+			c.notify(input.ErrUncalibrated.Error())
+			return
+		}
+		c.setError(input.Flush())
+		ctx, cancel := context.WithCancel(context.Background())
+		c.screenClickBusy, c.screenClickCancel = true, cancel
+		go func(point model.ScreenPoint) {
+			defer cancel()
+			err := input.ExecuteScreenClickContext(ctx, point, input.NativeScreenIO{}, func(d time.Duration) {
+				timer := time.NewTimer(d)
+				defer timer.Stop()
+				select {
+				case <-ctx.Done():
+				case <-timer.C:
+				}
+			})
+			c.engineMu.Lock()
+			c.engine.ReleaseAll()
+			c.setError(input.Flush())
+			c.screenClickBusy, c.screenClickCancel = false, nil
+			c.engineMu.Unlock()
+			if ctx.Err() != nil {
+				return
+			} else if err != nil {
+				c.notify(err.Error())
+			} else {
+				c.notify("已返回我家。")
+			}
+		}(out.ScreenClick.ScreenPoint)
+	}
 }
 
 func (c *Controller) uiLoop() {
-	ticker := time.NewTicker(33 * time.Millisecond)
+	ticker := time.NewTicker(8 * time.Millisecond)
 	defer ticker.Stop()
 	lastPosition := ""
 	lastHeight := 0
 	lastOpacity := 0.0
 	shown := false
+	menuShown := false
+	var menuBounds hud.ClientBoundsValue
+	nextSnapshot := time.Time{}
 	for {
 		select {
 		case <-c.stopped:
@@ -415,6 +573,11 @@ func (c *Controller) uiLoop() {
 		case <-ticker.C:
 		}
 		s := c.Snapshot()
+		if s.CalibrationRemaining > 0 {
+			c.mu.Lock()
+			c.state.Notice = fmt.Sprintf("请切回游戏，将鼠标停在「返回我家」按钮上（%d…）", s.CalibrationRemaining)
+			c.mu.Unlock()
+		}
 		height := 120
 		if s.ActiveLayer == "rb" || !s.Settings.OverlayCompact {
 			height = 280
@@ -428,17 +591,78 @@ func (c *Controller) uiLoop() {
 			c.hud.SetOpacity(opacity)
 			lastOpacity = opacity
 		}
-		if s.OverlayEnabled != shown {
-			if s.OverlayEnabled {
+		hudVisible := s.OverlayEnabled && !s.QuickMenu.Visible
+		if hudVisible != shown {
+			if hudVisible {
 				c.hud.ShowInactive()
 			} else {
 				c.hud.Hide()
 			}
-			shown = s.OverlayEnabled
+			shown = hudVisible
 		}
-		_ = SnapshotChanged.Emit(c.main, s)
-		if shown {
-			_ = SnapshotChanged.Emit(c.hud, s)
+		if s.QuickMenu.Visible && !input.ForegroundIsGame() {
+			c.mu.Lock()
+			c.state.QuickMenu = model.QuickMenuState{Selected: -1}
+			c.state.Notice = "游戏已失去焦点，快捷菜单已收起。"
+			c.mu.Unlock()
+			s.QuickMenu.Visible = false
+		}
+		if s.QuickMenu.Visible != menuShown {
+			if s.QuickMenu.Visible {
+				target := input.ForegroundWindow()
+				bounds, err := hud.ClientBounds(target)
+				if err == nil {
+					err = hud.PlaceOverClient(c.menu.NativeHandle(), target)
+				}
+				if err != nil {
+					c.mu.Lock()
+					c.state.QuickMenu.Visible = false
+					c.state.Notice = err.Error()
+					c.mu.Unlock()
+					c.engineMu.Lock()
+					c.releaseLocked()
+					c.engineMu.Unlock()
+					s.QuickMenu.Visible = false
+				} else {
+					menuBounds = bounds
+					c.menu.ShowInactive()
+				}
+			} else {
+				c.menu.Hide()
+			}
+			menuShown = s.QuickMenu.Visible
+		}
+		if menuShown && s.QuickMenu.Visible {
+			bounds, err := hud.ClientBounds(input.ForegroundWindow())
+			if err != nil {
+				c.menu.Hide()
+				menuShown = false
+				c.engineMu.Lock()
+				c.releaseLocked()
+				c.engineMu.Unlock()
+				s.QuickMenu.Visible = false
+			} else if bounds != menuBounds {
+				if err := hud.PlaceOverClient(c.menu.NativeHandle(), input.ForegroundWindow()); err != nil {
+					c.menu.Hide()
+					menuShown = false
+					c.engineMu.Lock()
+					c.releaseLocked()
+					c.engineMu.Unlock()
+					s.QuickMenu.Visible = false
+				} else {
+					menuBounds = bounds
+				}
+			}
+		}
+		if time.Now().After(nextSnapshot) {
+			_ = SnapshotChanged.Emit(c.main, s)
+			if shown {
+				_ = SnapshotChanged.Emit(c.hud, s)
+			}
+			if menuShown {
+				_ = SnapshotChanged.Emit(c.menu, s)
+			}
+			nextSnapshot = time.Now().Add(33 * time.Millisecond)
 		}
 	}
 }
@@ -455,6 +679,7 @@ func (c *Controller) showMain() {
 func (c *Controller) createWindows() {
 	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#08090b", StateKey: "main"})
 	c.hud = mygo.NewWindow(mygo.WindowOptions{Title: "操作提示", URL: "/?mode=hud", Width: 640, Height: 120, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
+	c.menu = mygo.NewWindow(mygo.WindowOptions{Title: "星海快捷菜单", URL: "/?mode=menu", Width: 1920, Height: 1080, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.main.OnClose(func(event *mygo.CloseEvent) {
 		c.mu.RLock()
 		quitting := c.quitting

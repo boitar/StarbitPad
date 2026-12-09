@@ -3,7 +3,7 @@ import { isMyGo } from "mygo-runtime";
 import prototypeHtml from "../design-ref/index.html?raw";
 import overrides from "./style.css?raw";
 import { renderV3Pad, v3Glyph, v3PinOrder } from "./v3-pad";
-import { catalog, defaultSettings, bindingFor, bindingLabel, actionLabel, presetLayers, controlValues } from "./semantics";
+import { catalog, quickMenuCatalog, defaultSettings, bindingFor, bindingLabel, actionLabel, presetLayers, controlValues } from "./semantics";
 
 type LayerId = "base" | "rb" | "menu";
 type ButtonId = "guide" | "touchpad" | "misc1" | "c" | "paddleLeft1" | "paddleRight1" | "paddleLeft2" | "paddleRight2" | "south" | "east" | "west" | "north" | "lb" | "rb" | "back" | "backLong" | "start" | "l3" | "r3" | "lt" | "rt" | "dpadUp" | "dpadDown" | "dpadLeft" | "dpadRight";
@@ -19,6 +19,7 @@ const root = applicationRoot();
 
 const params = new URLSearchParams(location.search);
 const isHudRoute = params.get("mode") === "hud";
+const isMenuRoute = params.get("mode") === "menu";
 const buttonIds: ButtonId[] = ["guide", "touchpad", "misc1", "c", "paddleLeft1", "paddleRight1", "paddleLeft2", "paddleRight2", "south", "east", "west", "north", "lb", "rb", "back", "backLong", "start", "l3", "r3", "lt", "rt", "dpadUp", "dpadDown", "dpadLeft", "dpadRight"];
 const buttonNames: Record<ButtonId, string> = {
   guide: "主页", touchpad: "触摸板", misc1: "分享 / 截图", c: "C", paddleLeft1: "左背键 1",
@@ -56,6 +57,7 @@ const defaults = defaultSettings;
 let state: Snapshot = {
   settings: structuredClone(defaults), devices: [], gamepad: emptyGamepad, connected: false,
   overlayEnabled: false, paused: false, activeLayer: "base", cursorMode: false, toolRing: false,
+  quickMenu:{visible:false,selected:-1},notice:"",calibrationRemaining:0,
   sdlAvailable: false, sdlVersion: "", bleStatus: "", bleDevices: [], lastError: "",
 };
 let runtimeConnected = false;
@@ -102,6 +104,12 @@ function mountPrototype() {
   if (isHudRoute) {
     document.body.classList.add("hud-page");
     root.innerHTML = `<div class="viewport hud-viewport"><main class="window hud-window" aria-label="游戏内操作提示"><div class="hud-preview-stage hud-transparent-stage"><div class="hud-bar pos-br" id="hudOverlayBar"></div><div class="hud-offline" id="hudOffline"></div></div></main></div>`;
+    return;
+  }
+
+  if (isMenuRoute) {
+    document.body.classList.add("quick-menu-page");
+    root.innerHTML = `<main class="quick-menu-overlay"><section id="quickMenuCard" class="quick-menu-card radial" aria-live="polite"></section><div id="quickMenuNotice" class="quick-menu-notice"></div></main>`;
     return;
   }
 
@@ -152,10 +160,20 @@ function mountPrototype() {
     layerGroup.querySelectorAll<HTMLElement>("[data-layer]").forEach(button => {
       if (button.dataset.layer === "menu") button.textContent = "菜单光标";
     });
+    const rbButton = layerGroup.querySelector<HTMLElement>('[data-layer="rb"]');
+    if (rbButton) rbButton.textContent = "RB 菜单";
   }
 
   const view = get<HTMLElement>("#screen-view");
   if (view) view.innerHTML = renderViewSettings();
+  const hudControls=get<HTMLElement>("#screen-hud .hud-controls-col");
+  hudControls?.insertAdjacentHTML("afterbegin",renderQuickSettings());
+}
+
+function renderQuickSettings() {
+  const menu=state.settings.quickMenu;
+  const options=quickMenuCatalog.actions.map(action=>`<option value="${action.id}">${action.name}</option>`).join("");
+  return `<section class="quick-settings-card"><header><div><b>星海快捷菜单</b><small>按住 RB 呼出 · 短按仍发送表情</small></div><button type="button" class="apple-switch" id="quickMenuEnabled" role="switch" aria-checked="${menu.enabled}" aria-label="启用星海快捷菜单"></button></header><div class="feel-segments quick-style-segments" role="group" aria-label="菜单样式"><button type="button" data-quick-style="radial" aria-pressed="${menu.style==="radial"}">8 向轮盘</button><button type="button" data-quick-style="pad" aria-pressed="${menu.style==="pad"}">纯按键直达</button></div><div class="home-calibration"><span><b>返回我家</b><small id="homePointStatus"></small></span><button type="button" class="tactile-pill" id="btnCalibrateHome">校准位置</button><button type="button" class="tactile-pill" id="btnClearHome">清除</button></div><div class="home-calibration-notice" id="homeCalibrationNotice"></div><div class="quick-slot-grid">${menu.sectors.map((sector,index)=>`<label><span>${index+1} · ${index===7?"返回我家":quickMenuCatalog.actions.find(action=>action.id===sector.id)?.name??"动作"}</span><select data-quick-slot="${index}" aria-label="槽位 ${index+1}">${options}</select></label>`).join("")}</div><button type="button" class="tactile-pill quick-preview-trigger" id="btnPreviewStyle">预览样式</button><div class="quick-preview-mini" id="quickPreviewMini" hidden></div></section>`;
 }
 
 function renderViewSettings(): string {
@@ -343,6 +361,7 @@ function renderRanges() {
 }
 
 function renderHudBar() {
+  if(isMenuRoute){renderQuickMenu();return;}
   const bar = get<HTMLElement>("#hudOverlayBar");
   if (!bar) return;
   const position = ({ "top-left": "pos-tl", "top-right": "pos-tr", "bottom-left": "pos-bl", "bottom-center": "pos-bc", "bottom-right": "pos-br" } as Record<string, string>)[state.settings.overlayPosition] ?? "pos-br";
@@ -360,7 +379,7 @@ function renderHudBar() {
     const action = actionFor(layer, id);
     return { id, key: glyph(id, state.connected ? state.gamepad.ecosystem : currentEcosystem()), label: bindingLabel(action, layer, id) };
   });
-  const actualLayer = previewRb ? "RB 扩展预览" : !runtimeConnected ? "离线预览" : state.toolRing ? "工具环 · 推方向选择" : cursorMode ? "菜单光标" : rbExpanded ? "RB 扩展" : "基础层";
+  const actualLayer = previewRb ? "RB 菜单预览" : !runtimeConnected ? "离线预览" : state.toolRing ? "工具环 · 推方向选择" : cursorMode ? "菜单光标" : rbExpanded ? "RB 菜单" : "基础层";
   const structureStamp = `${layer}|${units.map(unit => `${unit.id}:${unit.key}:${unit.label}`).join("|")}`;
   if (structureStamp !== hudRenderStamp) {
     bar.innerHTML = `<div class="hud-device-row"><span class="hud-device-led"></span><b data-hud-device></b><span class="hud-layer-state" data-hud-layer></span></div><div class="hud-actions">${units.map(unit => `<span class="hud-unit" data-button="${unit.id}"><span class="hud-key">${escapeHtml(unit.key)}</span><span>${escapeHtml(unit.label)}</span></span>`).join("")}</div>`;
@@ -380,8 +399,37 @@ function renderHudBar() {
   });
   if (isHudRoute) {
     const notice = get<HTMLElement>("#hudOffline");
-    if (notice) notice.textContent = runtimeConnected ? "" : "离线只读预览 · 等待 MyGo 快照";
+    if (notice) notice.textContent = state.calibrationRemaining>0?`请切回游戏，将鼠标停在「返回我家」按钮上（${state.calibrationRemaining-1||1}…）`:state.notice||(!runtimeConnected?"离线只读预览 · 等待 MyGo 快照":"");
   }
+}
+
+function faceGlyph(id: string, ecosystem: string) { return v3Glyph(ecosystem,id,ecosystem.startsWith("switch") && previewBayx); }
+function renderQuickMenu() {
+  const card=get<HTMLElement>("#quickMenuCard"); if(!card)return;
+  const menu=state.settings.quickMenu, ecosystem=state.connected?state.gamepad.ecosystem:currentEcosystem();
+  const actions=quickMenuCatalog.actions;
+  const title=(id:string)=>actions.find(action=>action.id===id)?.name??"未设置";
+  const iconPaths=["M12 3v18M3 12h18","M7 4h10l2 16H5L7 4Zm2 5h6","M4 6h16M6 6v14h12V6M9 10h6M9 14h6","M4 19l5-14 5 14m-8-5h6M14 13h5m-2-2 2 2-2 2","M12 3 3 8v8l9 5 9-5V8l-9-5Zm0 0v18m9-13L3 16","M4 12a8 8 0 1 0 2-5m-2-3v5h5","M12 3v18m-9-9h18M5 5l14 14m0-14L5 19","M4 8h16M6 8v12h12V8m-9-4v4m6-4v4"];
+  const entry=(index:number,id:string,shortcut="",selected=false)=>`<div class="quick-slot ${selected?"selected":""}" style="--slot:${index}"><span class="quick-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[index%iconPaths.length]}"/></svg></span><b>${escapeHtml(title(id))}</b>${id==="home"&&!menu.home.calibrated?"<small>待校准</small>":""}${shortcut?`<span class="quick-cap">${escapeHtml(shortcut)}</span>`:""}</div>`;
+  const sectors=menu.sectors;
+  const pointerIndex=state.quickMenu.selected;
+  const pointerAngle=pointerIndex>=0?pointerIndex*Math.PI/4:0;
+  const pointerX=Math.round(Math.sin(pointerAngle)*72);
+  const pointerY=Math.round(-Math.cos(pointerAngle)*72);
+  if(menu.style==="radial") {
+    const center=state.quickMenu.selected>=0&&state.quickMenu.selected<sectors.length?title(sectors[state.quickMenu.selected]!.id):"右摇杆选择";
+    card.className="quick-menu-card radial";
+    card.innerHTML=`<header><b>星海快捷菜单</b><span>松开 ${escapeHtml(faceGlyph("rb",ecosystem))} 确认</span></header><div class="radial-dial">${sectors.map((slot,index)=>entry(index,slot!.id,"",state.quickMenu.selected===index)).join("")}<span class="radial-pointer" style="transform:translate(${pointerX}px,${pointerY}px)" aria-hidden="true"></span><div class="radial-core"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.6 7.4L22 12l-7.4-2.6L12 22l-2.6-7.4L2 12l7.4-2.6L12 2Z"/></svg><b>${escapeHtml(center)}</b></div></div><div class="quick-direct">${[["west","plant"],["north","stow"],["south","pattern"],["east","guide"],["r3","cursor"]].map(([button,id],index)=>entry(index,id!,faceGlyph(button!,ecosystem))).join("")}</div>`;
+  } else {
+    const pad=configuredPadSlots(sectors,ecosystem);
+    card.className="quick-menu-card pad";
+    card.innerHTML=`<header><b>星海快捷菜单</b><span>按键直达</span></header><div class="pad-panels"><div class="pad-diamond">${pad.slice(0,4).map((slot,index)=>entry(index,slot.id,slot.cap)).join("")}</div><div class="pad-diamond">${pad.slice(4,8).map((slot,index)=>entry(index+4,slot.id,slot.cap)).join("")}</div></div><footer><span>${escapeHtml(faceGlyph("lb",ecosystem))} 收起工具</span><span>${escapeHtml(faceGlyph("r3",ecosystem))} 切换光标模式</span></footer>`;
+  }
+  const notice=get<HTMLElement>("#quickMenuNotice");if(notice)notice.textContent=state.notice;
+}
+
+function configuredPadSlots(sectors:Settings["quickMenu"]["sectors"],ecosystem:string) {
+  return [["dpadUp",0],["dpadLeft",5],["dpadRight",1],["dpadDown",2],["north",3],["west",6],["east",4],["south",7]].map(([button,index])=>({id:sectors[index as number]?.id??"home",cap:({dpadUp:"↑",dpadLeft:"←",dpadRight:"→",dpadDown:"↓"} as Record<string,string>)[button as string]??faceGlyph(button as string,ecosystem)}));
 }
 
 function renderBle() {
@@ -471,7 +519,7 @@ function updateRuntimeStatus() {
   const themeText = get<HTMLElement>("#themeValText");
   if (themeText) themeText.textContent = theme === "dark" ? "暗色金属" : "银白工作室";
   const layerText = get<HTMLElement>("#snapshotLayerStatus");
-  if (layerText) layerText.textContent = runtimeConnected ? `实际层 · ${state.cursorMode ? "菜单光标" : state.activeLayer === "rb" ? "RB 扩展" : "基础"}` : "实际层 · 离线未知";
+  if (layerText) layerText.textContent = runtimeConnected ? `实际层 · ${state.cursorMode ? "菜单光标" : state.activeLayer === "rb" ? "RB 菜单" : "基础"}` : "实际层 · 离线未知";
   const screenTitle = get<HTMLElement>("#screen-keys");
   if (screenTitle) screenTitle.setAttribute("aria-label", `按键映射 · ${deviceName}`);
   const runtimeLine = get<HTMLElement>("#runtimeHealth");
@@ -499,8 +547,36 @@ function updateSettingsControls() {
   if (hudAlpha) hudAlpha.textContent = `${Math.round(settings.overlayOpacity * 100)}%`;
   const hotkey = get<HTMLElement>("#btnHudHotkey");
   if (hotkey && !recordingOverlayHotkey) hotkey.textContent = settings.toggleOverlayKey;
+  updateQuickSettings();
   root.querySelectorAll<HTMLElement>("#presetPopover [data-preset]").forEach(button =>
     button.classList.toggle("selected", catalog.presets[button.dataset.preset as keyof typeof catalog.presets]?.name === settings.profile));
+}
+
+function updateQuickSettings() {
+  const menu=state.settings.quickMenu;
+  get<HTMLButtonElement>("#quickMenuEnabled")?.setAttribute("aria-checked",String(menu.enabled));
+  root.querySelectorAll<HTMLElement>("[data-quick-style]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.quickStyle===menu.style)));
+  root.querySelectorAll<HTMLSelectElement>("[data-quick-slot]").forEach((select,index)=>{if(menu.sectors[index]){select.value=menu.sectors[index]!.id;const label=select.parentElement?.querySelector("span");if(label)label.textContent=`${index+1} · ${quickActionName(menu.sectors[index]!.id)}`;}});
+  const status=get<HTMLElement>("#homePointStatus");
+  if(status)status.textContent=menu.home.calibrated?`已校准（${Math.round(menu.home.rx*100)}%, ${Math.round(menu.home.ry*100)}%）`:"未校准";
+  const clear=get<HTMLButtonElement>("#btnClearHome");if(clear)clear.disabled=!menu.home.calibrated||!runtimeConnected;
+  const calibrate=get<HTMLButtonElement>("#btnCalibrateHome");if(calibrate){calibrate.disabled=!runtimeConnected;calibrate.textContent=state.calibrationRemaining>0?`${state.calibrationRemaining} 秒`:menu.home.calibrated?"重新校准":"校准位置";}
+  const notice=get<HTMLElement>("#homeCalibrationNotice");if(notice)notice.textContent=state.notice;
+  renderQuickStylePreview();
+}
+
+function quickActionName(id:string) { return quickMenuCatalog.actions.find(action=>action.id===id)?.name??"未设置"; }
+
+function renderQuickStylePreview() {
+  const preview=get<HTMLElement>("#quickPreviewMini");
+  if(!preview||preview.hidden)return;
+  const menu=state.settings.quickMenu;
+  if(menu.style==="radial") {
+    preview.innerHTML=`<div class="quick-style-sample radial">${menu.sectors.map((slot,index)=>`<span class="preview-sector sector-${index}">${escapeHtml(quickActionName(slot.id))}</span>`).join("")}<b>星海菜单</b></div><small>底部直达：精准种植 · 收起工具 · 滚筒图案 · 生活指南 · 光标模式</small>`;
+  } else {
+    const pad=configuredPadSlots(menu.sectors,state.connected?state.gamepad.ecosystem:currentEcosystem());
+    preview.innerHTML=`<div class="quick-style-sample pad"><div>${pad.slice(0,4).map(slot=>`<span>${escapeHtml(quickActionName(slot.id))}</span>`).join("")}</div><div>${pad.slice(4,8).map(slot=>`<span>${escapeHtml(quickActionName(slot.id))}<small>${escapeHtml(slot.cap)}</small></span>`).join("")}</div></div><small>LB 收起工具 · R3 切换光标模式</small>`;
+  }
 }
 
 function syncSnapshot(next: Snapshot) {
@@ -719,13 +795,13 @@ async function openBleModal() {
 }
 
 function bindEvents() {
-  if (isHudRoute) return;
+  if (isHudRoute || isMenuRoute) return;
   root.addEventListener("click", async event => {
     if (performance.now() - pressedMouseRecordedAt < 280) {
       pressedMouseRecordedAt = 0;
       return;
     }
-    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-camera-mode],#swAutoCursor,#swReleaseAlt,[data-screen],[data-layer],[data-action],[data-id],[data-preset],[data-device],[data-preview-ecosystem],[data-bayx],[data-trig],[data-hmode],[data-pos],[data-action-key],[data-ble-address],#btnDeviceMenu,#btnGearMenu,#btnPresetMenu,#btnToggleBackPaddles,#btnTopHud,#btnRunState,#btnToggleTheme,#btnToggleAutoGame,#btnOpenBleModal,#btnRecordKey,#btnCloseDrawer,#drawerScrim,#btnResetKey,#btnExportCfg,#btnImportCfg,#btnResetAll,#btnHudHotkey,#btnHoldRbPreview,#swInvertY,#swRumble,#swHudOn,#btnBleConnect");
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-camera-mode],#swAutoCursor,#swReleaseAlt,[data-screen],[data-layer],[data-action],[data-id],[data-preset],[data-device],[data-preview-ecosystem],[data-bayx],[data-trig],[data-hmode],[data-pos],[data-action-key],[data-ble-address],[data-quick-style],#quickMenuEnabled,#btnCalibrateHome,#btnClearHome,#btnPreviewStyle,#btnDeviceMenu,#btnGearMenu,#btnPresetMenu,#btnToggleBackPaddles,#btnTopHud,#btnRunState,#btnToggleTheme,#btnToggleAutoGame,#btnOpenBleModal,#btnRecordKey,#btnCloseDrawer,#drawerScrim,#btnResetKey,#btnExportCfg,#btnImportCfg,#btnResetAll,#btnHudHotkey,#btnHoldRbPreview,#swInvertY,#swRumble,#swHudOn,#btnBleConnect");
     if (!target) return;
     if (target.dataset.cameraMode) {
       const cameraMode = target.dataset.cameraMode;
@@ -764,6 +840,7 @@ function bindEvents() {
     }
     if (target.dataset.device) { await selectDevice(target.dataset.device); return; }
     if (target.dataset.layer && ["base", "rb", "menu"].includes(target.dataset.layer)) {
+      if (target.dataset.layer === "rb") { setScreen("hud"); return; }
       mappingLayer = target.dataset.layer as LayerId;
       root.querySelectorAll<HTMLElement>("#layerGroup [data-layer]").forEach(button => button.classList.toggle("active", button.dataset.layer === mappingLayer));
       renderStamp = "";
@@ -782,6 +859,11 @@ function bindEvents() {
     if (target.dataset.action === "ble-disconnect") { await runBridge("断开蓝牙", () => Controller.disconnectBLE()); return; }
     if (target.dataset.bleAddress) { await runBridge("连接 Switch 2 Pro", () => Controller.connectBLE(target.dataset.bleAddress!)); return; }
     if (target.id === "btnTopHud" || target.id === "swHudOn") { await saveSettings({ overlayEnabled: !state.overlayEnabled }, "overlayEnabled"); return; }
+    if(target.id==="quickMenuEnabled"){const quickMenu={...state.settings.quickMenu,enabled:!state.settings.quickMenu.enabled};await saveSettings({quickMenu},"quickMenu");return;}
+    if(target.dataset.quickStyle){const quickMenu={...state.settings.quickMenu,style:target.dataset.quickStyle as "radial"|"pad"};await saveSettings({quickMenu},"quickMenu");return;}
+    if(target.id==="btnCalibrateHome"){await runBridge("校准返回我家位置",()=>Controller.startHomeCalibration());return;}
+    if(target.id==="btnClearHome"){const ok=await runBridge("清除返回我家校准",()=>Controller.clearHomeCalibration());if(ok)await refreshSnapshot();return;}
+    if(target.id==="btnPreviewStyle"){const preview=get<HTMLElement>("#quickPreviewMini");if(preview){preview.hidden=!preview.hidden;renderQuickStylePreview();}return;}
     if (target.id === "btnRunState") {
       const ok = await runBridge("切换暂停状态", () => Controller.togglePaused());
       if (ok) await refreshSnapshot();
@@ -853,6 +935,7 @@ function bindEvents() {
   });
   root.addEventListener("change", async event => {
     const input = event.target as HTMLInputElement;
+    if(input.matches("[data-quick-slot]")){const sectors=state.settings.quickMenu.sectors.map(sector=>({...sector}));const index=Number(input.dataset.quickSlot);const action=quickMenuCatalog.actions.find(item=>item.id===input.value);if(action&&sectors[index]){sectors[index]={...sectors[index]!,id:action.id,kind:action.kind,key:action.key??"",...(action.id==="home"?state.settings.quickMenu.home:{rx:0,ry:0,calibrated:false})};const quickMenu={...state.settings.quickMenu,sectors};await saveSettings({quickMenu},"quickMenu");}return;}
     if (input.type === "range") { await changeRange(input, true); return; }
     if (input.id === "fileImportInput") { await importSettingsFile(input); return; }
   });

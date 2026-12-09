@@ -1,7 +1,9 @@
 import catalog from "../internal/config/catalog.json";
+import quickMenuCatalog from "../internal/config/quick-menu.json";
 import type { Action, Settings } from "./mygo";
 
 export { catalog };
+export { quickMenuCatalog };
 
 export function bindingFor(settings: Pick<Settings, "layers">, layer: string, button: string): Action {
   const action = (catalog.sticks as Record<string, Action>)[button] ?? settings.layers[layer]?.[button];
@@ -48,9 +50,10 @@ export function controlValues(settings: Pick<Settings, "cameraMode" | "cameraLev
 }
 
 export const defaultSettings: Settings = {
-  schemaVersion: 5, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
+  schemaVersion: 6, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
   cameraMode: "classic", cameraLevel: 5, cursorLevel: 5, cameraSensitivity: 3800, cursorSpeed: 2000, responseCurve: 1.45,
   autoCursorDetect: true, autoReleaseAltOnClick: true, verticalScale: .8, leftDeadzone: .22, rightDeadzone: .14,
   triggerThreshold: 45 / 255, invertY: false, vibration: false, globalTest: false, mappingEnabled: true,
   toggleOverlayKey: "F9", overlayEnabled: false, overlayPosition: "top-right", overlayOpacity: .76, overlayCompact: true,
+  quickMenu: { enabled:true, style:"radial", holdMs:160, sectors:quickMenuCatalog.defaults.map(id => { const action=quickMenuCatalog.actions.find(item => item.id===id)!; return {id,kind:action.kind,key:action.key??"",rx:0,ry:0,calibrated:false}; }), home:{rx:0,ry:0,calibrated:false} },
 };

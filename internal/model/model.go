@@ -6,6 +6,32 @@ type Action struct {
 	Label string `json:"label,omitempty"`
 }
 
+type ScreenPoint struct {
+	RX         float64 `json:"rx"`
+	RY         float64 `json:"ry"`
+	Calibrated bool    `json:"calibrated"`
+}
+
+type MenuSector struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Key  string `json:"key,omitempty"`
+	ScreenPoint
+}
+
+type QuickMenu struct {
+	Enabled bool         `json:"enabled"`
+	Style   string       `json:"style"`
+	HoldMs  int          `json:"holdMs"`
+	Sectors []MenuSector `json:"sectors"`
+	Home    ScreenPoint  `json:"home"`
+}
+
+type QuickMenuState struct {
+	Visible  bool `json:"visible"`
+	Selected int  `json:"selected"`
+}
+
 type Settings struct {
 	SchemaVersion     int                          `json:"schemaVersion"`
 	Profile           string                       `json:"profile"`
@@ -33,6 +59,7 @@ type Settings struct {
 	OverlayPosition   string                       `json:"overlayPosition"`
 	OverlayOpacity    float64                      `json:"overlayOpacity"`
 	OverlayCompact    bool                         `json:"overlayCompact"`
+	QuickMenu         QuickMenu                    `json:"quickMenu"`
 }
 
 type GamepadState struct {
@@ -52,20 +79,23 @@ type Device struct {
 }
 
 type Snapshot struct {
-	Settings       Settings     `json:"settings"`
-	Devices        []Device     `json:"devices"`
-	Gamepad        GamepadState `json:"gamepad"`
-	Connected      bool         `json:"connected"`
-	OverlayEnabled bool         `json:"overlayEnabled"`
-	Paused         bool         `json:"paused"`
-	ActiveLayer    string       `json:"activeLayer"`
-	CursorMode     bool         `json:"cursorMode"`
-	ToolRing       bool         `json:"toolRing"`
-	SDLAvailable   bool         `json:"sdlAvailable"`
-	SDLVersion     string       `json:"sdlVersion"`
-	BLEStatus      string       `json:"bleStatus"`
-	BLEDevices     []BLEDevice  `json:"bleDevices"`
-	LastError      string       `json:"lastError"`
+	Settings             Settings       `json:"settings"`
+	Devices              []Device       `json:"devices"`
+	Gamepad              GamepadState   `json:"gamepad"`
+	Connected            bool           `json:"connected"`
+	OverlayEnabled       bool           `json:"overlayEnabled"`
+	Paused               bool           `json:"paused"`
+	ActiveLayer          string         `json:"activeLayer"`
+	CursorMode           bool           `json:"cursorMode"`
+	ToolRing             bool           `json:"toolRing"`
+	QuickMenu            QuickMenuState `json:"quickMenu"`
+	Notice               string         `json:"notice"`
+	CalibrationRemaining int            `json:"calibrationRemaining"`
+	SDLAvailable         bool           `json:"sdlAvailable"`
+	SDLVersion           string         `json:"sdlVersion"`
+	BLEStatus            string         `json:"bleStatus"`
+	BLEDevices           []BLEDevice    `json:"bleDevices"`
+	LastError            string         `json:"lastError"`
 }
 
 type BLEDevice struct {

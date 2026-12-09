@@ -76,6 +76,8 @@ try {
     $backupBundle = "$bundle.backup-$tag"
     $tempZip = "$zip.tmp-$tag"
     $backupZip = "$zip.backup-$tag"
+    Assert-ReleaseChild $bundle $release
+    Assert-ReleaseChild $zip $release
     Assert-ReleaseChild $stagingBundle $release
     Assert-ReleaseChild $backupBundle $release
     Assert-ReleaseChild $tempZip $release

@@ -95,22 +95,23 @@ func TestLayerBindingAndSafetyRelease(t *testing.T) {
 	}
 }
 
-func TestLayerButtonPressedAfterLayerChangeMapsNormally(t *testing.T) {
+func TestQuickMenuConsumesButtonDuringRBHold(t *testing.T) {
 	settings := config.Defaults()
 	engine := NewEngine()
 	start := time.Unix(100, 0)
 	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
 	got := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true, "south": true}}, settings, true, start.Add(4*time.Millisecond))
-	if got.Layer != "rb" || !slices.Contains(got.Pressed, "N") {
-		t.Fatalf("new press in active RB layer was lost: %+v", got)
+	if got.Layer != "rb" || slices.Contains(got.Pressed, "N") || slices.Contains(got.Pressed, "SPACE") {
+		t.Fatalf("button leaked through while RB was captured: %+v", got)
 	}
 }
 
 func TestCursorToggleIsEdgeTriggered(t *testing.T) {
 	engine := NewEngine()
 	settings := config.Defaults()
+	settings.QuickMenu.Enabled = false
 	start := time.Unix(200, 0)
-	chord := model.GamepadState{Buttons: map[string]bool{"rb": true, "r3": true}}
+	chord := model.GamepadState{Buttons: map[string]bool{"r3": true}}
 	first := engine.Step(chord, settings, true, start)
 	if !first.ToggleCursor || !first.CursorMode {
 		t.Fatalf("first RB+R3 edge should enable cursor mode: %+v", first)
@@ -225,7 +226,8 @@ func TestRemappedToolRingOnTriggerWinsOverMenu(t *testing.T) {
 func TestBaseAndCursorFaceButtonsFollowPresetBindings(t *testing.T) {
 	for _, id := range []string{"standard", "nintendo", "playstation"} {
 		settings := config.Preset(id)
-		for _, layer := range []string{"base", "rb", "menu"} {
+		settings.QuickMenu.Enabled = false
+		for _, layer := range []string{"base", "menu"} {
 			for _, button := range []string{"south", "east", "west", "north", "l3", "lt", "rt"} {
 				action := config.Binding(settings, layer, button)
 				engine := NewEngine()
@@ -251,6 +253,7 @@ func TestBaseAndCursorFaceButtonsFollowPresetBindings(t *testing.T) {
 
 func TestRBTapAndCursorChordDoNotShareOutputs(t *testing.T) {
 	settings := config.Defaults()
+	settings.QuickMenu.Enabled = false
 	start := time.Unix(903, 0)
 	for _, chord := range []bool{false, true} {
 		engine := NewEngine()
@@ -261,9 +264,62 @@ func TestRBTapAndCursorChordDoNotShareOutputs(t *testing.T) {
 		}
 		pad.Buttons = nil
 		up := engine.Step(pad, settings, true, start.Add(100*time.Millisecond))
-		if slices.Contains(up.Pressed, "Q") == chord {
+		if !slices.Contains(up.Pressed, "Q") {
 			t.Fatalf("unexpected RB release for chord=%v: %+v", chord, up)
 		}
+	}
+}
+
+func TestQuickRadialConsumesButtonsAndReturnsHomeSlot(t *testing.T) {
+	settings := config.Defaults()
+	engine := NewEngine()
+	start := time.Unix(999, 0)
+	movement := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}, Axes: [4]float64{.8, 0, 0, 0}}, settings, true, start)
+	if !slices.Contains(movement.Pressed, "D") {
+		t.Fatalf("left-stick movement stopped under RB: %+v", movement)
+	}
+	opened := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}, Axes: [4]float64{.8, 0, -.8, .8}}, settings, true, start.Add(160*time.Millisecond))
+	if !opened.QuickMenu.Visible || opened.MouseX != 0 || opened.MouseY != 0 || slices.Contains(opened.Pressed, "D") {
+		t.Fatalf("quick menu did not capture right stick while preserving left-stick movement: %+v", opened)
+	}
+	closed := engine.Step(model.GamepadState{Axes: [4]float64{.8, 0, -.8, .8}}, settings, true, start.Add(164*time.Millisecond))
+	if closed.QuickMenu.Visible || closed.ScreenClick == nil || closed.ScreenClick.ID != "home" || slices.Contains(closed.Pressed, "Q") {
+		t.Fatalf("home sector did not invoke its calibrated-click action: %+v", closed)
+	}
+}
+
+func TestQuickMenuActionKeyIsConsumedAndDisabledFallbackRemainsQ(t *testing.T) {
+	settings := config.Defaults()
+	engine := NewEngine()
+	start := time.Unix(1000, 0)
+	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
+	shortcut := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true, "west": true}}, settings, true, start.Add(164*time.Millisecond))
+	if !slices.Contains(shortcut.Pressed, "T") || slices.Contains(shortcut.Pressed, "F") || shortcut.QuickMenu.Visible {
+		t.Fatalf("direct shortcut action or key suppression failed: %+v", shortcut)
+	}
+	settings.QuickMenu.Enabled = false
+	engine = NewEngine()
+	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
+	short := engine.Step(model.GamepadState{}, settings, true, start.Add(200*time.Millisecond))
+	if !slices.Contains(short.Pressed, "Q") {
+		t.Fatalf("disabled quick menu did not preserve the ordinary RB action: %+v", short)
+	}
+}
+
+func TestPadCursorShortcutTogglesCursorOnceAndConsumesR3(t *testing.T) {
+	settings := config.Defaults()
+	settings.QuickMenu.Style = "pad"
+	engine := NewEngine()
+	start := time.Unix(1001, 0)
+	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
+	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start.Add(160*time.Millisecond))
+	shortcut := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true, "r3": true}}, settings, true, start.Add(164*time.Millisecond))
+	if !shortcut.ToggleCursor || slices.Contains(shortcut.Pressed, "Q") || shortcut.QuickMenu.Visible {
+		t.Fatalf("R3 cursor shortcut was not consumed exactly once: %+v", shortcut)
+	}
+	released := engine.Step(model.GamepadState{}, settings, true, start.Add(168*time.Millisecond))
+	if !released.CursorMode || slices.Contains(released.Pressed, "Q") {
+		t.Fatalf("cursor mode did not persist after the menu closed: %+v", released)
 	}
 }
 

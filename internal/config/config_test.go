@@ -27,6 +27,61 @@ func TestDefaultsAndPreservedZeroValues(t *testing.T) {
 	if err := Validate(got); err != nil {
 		t.Fatalf("valid zero deadzone/trigger values rejected: %v", err)
 	}
+	if !defaults.QuickMenu.Enabled || defaults.QuickMenu.Style != "radial" || defaults.QuickMenu.HoldMs != 160 || len(defaults.QuickMenu.Sectors) != 8 || defaults.QuickMenu.Sectors[7].ID != "home" || defaults.QuickMenu.Home.Calibrated {
+		t.Fatalf("quick-menu defaults are incomplete: %+v", defaults.QuickMenu)
+	}
+	if !Normalize(model.Settings{}).QuickMenu.Enabled {
+		t.Fatal("zero-value settings lost the default quick menu")
+	}
+}
+
+func TestQuickMenuUpgradeValidationAndPersistence(t *testing.T) {
+	legacy, err := Decode([]byte(`{"schemaVersion":5,"profile":"标准映射"}`))
+	if err != nil || !legacy.QuickMenu.Enabled || len(legacy.QuickMenu.Sectors) != 8 {
+		t.Fatalf("legacy settings were not upgraded: %+v %v", legacy.QuickMenu, err)
+	}
+	settings := Defaults()
+	settings.QuickMenu.Style = "pad"
+	settings.QuickMenu.Home = model.ScreenPoint{RX: .42, RY: .73, Calibrated: true}
+	settings.QuickMenu.Sectors[7].ScreenPoint = settings.QuickMenu.Home
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := Save(path, settings); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.QuickMenu.Style != "pad" || got.QuickMenu.Home != settings.QuickMenu.Home || got.QuickMenu.Sectors[7].ScreenPoint != settings.QuickMenu.Home {
+		t.Fatalf("quick-menu settings did not survive persistence: %+v", got.QuickMenu)
+	}
+	for name, mutate := range map[string]func(*model.Settings){"style": func(s *model.Settings) { s.QuickMenu.Style = "other" }, "hold": func(s *model.Settings) { s.QuickMenu.HoldMs = 20 }, "slot": func(s *model.Settings) { s.QuickMenu.Sectors[0].Key = "NOT_A_KEY" }, "coordinates": func(s *model.Settings) { s.QuickMenu.Home.RX = 2 }} {
+		t.Run(name, func(t *testing.T) {
+			invalid := Defaults()
+			mutate(&invalid)
+			if err := Validate(invalid); err == nil {
+				t.Fatal("invalid quick-menu setting accepted")
+			}
+		})
+	}
+}
+
+func TestSetHomePointUpdatesCalibrationWithoutLosingSelectedSlots(t *testing.T) {
+	menu := Defaults().QuickMenu
+	menu.Sectors[0] = MenuSlot("map", menu.Home)
+	point := model.ScreenPoint{RX: .42, RY: .73, Calibrated: true}
+	updated := SetHomePoint(menu, point)
+	if updated.Home != point || updated.Sectors[7].ScreenPoint != point || updated.Sectors[0].ID != "map" {
+		t.Fatalf("home calibration changed slot configuration or was not applied: %+v", updated)
+	}
+	cleared := SetHomePoint(updated, model.ScreenPoint{})
+	if cleared.Home.Calibrated || cleared.Sectors[7].Calibrated || cleared.Sectors[0].ID != "map" {
+		t.Fatalf("clearing calibration changed slot configuration or left stale coordinates: %+v", cleared)
+	}
 }
 
 func TestValidateAcceptsExactConfiguredBounds(t *testing.T) {
@@ -166,7 +221,7 @@ func TestCatalogBindingsAndLabelsMatchAcrossPresetsAndLayers(t *testing.T) {
 			"south": {Key: "SPACE", Mode: "hold"}, "east": {Key: "ESC", Mode: "tap"},
 			"west": {Key: "F", Mode: "hold"}, "north": {Key: "E", Mode: "tap"},
 			"ls": {Key: "WASD", Mode: "hold"}, "rs": {Key: "MOUSE_MOVE", Mode: "hold"},
-			"l3": {Key: "LSHIFT", Mode: "hold"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
+			"l3": {Key: "LCTRL", Mode: "hold"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
 			"dpadUp": {Key: "M", Mode: "hold"}, "dpadDown": {Key: "Z", Mode: "hold"},
 			"dpadLeft": {Key: "WHEEL_UP", Mode: "tap"}, "dpadRight": {Key: "WHEEL_DOWN", Mode: "tap"},
 			"back": {Key: "J", Mode: "short"}, "start": {Key: "ESC", Mode: "tap"},
@@ -253,7 +308,7 @@ func TestCatalogBindingsAndLabelsMatchAcrossPresetsAndLayers(t *testing.T) {
 		}
 	}
 	defaults := Defaults()
-	for _, tt := range []struct{ button, key, label string }{{"east", "ESC", "返回"}, {"rb", "Q", "表情/扩展"}, {"l3", "LSHIFT", "奔跑"}, {"r3", ActionToggleAltCursor, "光标"}, {"lb", "TAB", "工具"}, {"south", "SPACE", "跳跃"}, {"dpadDown", "Z", "食物"}, {"start", "ESC", "手机"}, {"back", "J", "备忘"}} {
+	for _, tt := range []struct{ button, key, label string }{{"east", "ESC", "返回"}, {"rb", "Q", "表情/菜单"}, {"l3", "LCTRL", "慢走"}, {"r3", ActionToggleAltCursor, "光标"}, {"lb", "TAB", "工具"}, {"south", "SPACE", "跳跃"}, {"dpadDown", "Z", "食物"}, {"start", "ESC", "手机"}, {"back", "J", "备忘"}} {
 		action := Binding(defaults, "base", tt.button)
 		if action.Key != tt.key || BindingLabel(action, "base", tt.button) != tt.label {
 			t.Errorf("base.%s=%+v label=%q; want %s %q", tt.button, action, BindingLabel(action, "base", tt.button), tt.key, tt.label)
@@ -298,7 +353,7 @@ func TestDecodeMigratesOldLabelsAndCursorDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LSHIFT" || got.Layers["base"]["l3"].Label != "" || got.Layers["base"]["lb"].Mode != "hold" {
+		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LCTRL" || got.Layers["base"]["l3"].Label != "" || got.Layers["base"]["lb"].Mode != "hold" {
 			t.Errorf("old default profile was not repaired: %+v", got)
 		}
 	}
@@ -322,7 +377,7 @@ func TestDecodeUsesActualKeysForMigratedDefaultLabels(t *testing.T) {
 	}
 	for _, tt := range []struct{ button, layer, key, label string }{
 		{"east", "base", "ESC", "返回"},
-		{"rb", "base", "Q", "表情/扩展"},
+		{"rb", "base", "Q", "表情/菜单"},
 		{"l3", "base", "LSHIFT", "奔跑"},
 	} {
 		action := Binding(got, tt.layer, tt.button)

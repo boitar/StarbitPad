@@ -3,7 +3,7 @@
   "sticks": {"ls":{"key":"WASD","mode":"hold"}, "rs":{"key":"MOUSE_MOVE","mode":"hold"}},
   "buttonLabels": {"start":{"ESC":"手机"}},
   "layerLabels": {"menu":{"MOUSE_LEFT":"点击"}, "rb":{"toggle_alt_cursor":"切换光标模式"}},
-  "buttonSuffixes": {"base":{"rb":"/扩展"}},
+  "buttonSuffixes": {"base":{"rb":"/菜单"}},
   "semantics": {
     "SPACE": "跳跃", "ESC": "返回", "TAB": "工具", "Q": "表情", "F": "拾取", "E": "背包",
     "MOUSE_RIGHT": "冲刺", "MOUSE_LEFT": "使用", "LSHIFT": "奔跑", "LCTRL": "慢走", "CTRL": "慢走",
@@ -20,7 +20,7 @@
       "lb": {"key":"TAB","mode":"hold"}, "rb": {"key":"Q","mode":"tap"},
       "south": {"key":"SPACE","mode":"hold"}, "east": {"key":"ESC","mode":"tap"},
       "west": {"key":"F","mode":"hold"}, "north": {"key":"E","mode":"tap"},
-      "l3": {"key":"LSHIFT","mode":"hold"}, "r3": {"key":"toggle_alt_cursor","mode":"tap"},
+      "l3": {"key":"LCTRL","mode":"hold"}, "r3": {"key":"toggle_alt_cursor","mode":"tap"},
       "dpadUp": {"key":"M","mode":"hold"}, "dpadDown": {"key":"Z","mode":"hold"},
       "dpadLeft": {"key":"WHEEL_UP","mode":"tap"}, "dpadRight": {"key":"WHEEL_DOWN","mode":"tap"},
       "back": {"key":"J","mode":"short"}, "backLong": {"key":"V","mode":"tap"}, "start": {"key":"ESC","mode":"tap"}

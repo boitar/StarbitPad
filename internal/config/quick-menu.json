@@ -1,0 +1,23 @@
+{
+  "actions": [
+    {"id":"event","kind":"key","key":"F2","name":"活动"},
+    {"id":"boat","kind":"key","key":"F3","name":"星海唤舟"},
+    {"id":"bay","kind":"key","key":"X","name":"星湾"},
+    {"id":"bag","kind":"key","key":"E","name":"背包"},
+    {"id":"build","kind":"key","key":"K","name":"星球建设"},
+    {"id":"trail","kind":"key","key":"L","name":"络米足迹"},
+    {"id":"camera","kind":"key","key":"C","name":"相机"},
+    {"id":"home","kind":"screen_click","name":"返回我家"},
+    {"id":"map","kind":"key","key":"M","name":"地图"},
+    {"id":"memo","kind":"key","key":"J","name":"备忘录"},
+    {"id":"guide","kind":"key","key":"G","name":"生活指南"},
+    {"id":"plant","kind":"key","key":"T","name":"精准种植"},
+    {"id":"pattern","kind":"key","key":"N","name":"滚筒图案"},
+    {"id":"stow","kind":"key","key":"R","name":"收起工具"},
+    {"id":"food","kind":"key","key":"Z","name":"便携餐食"},
+    {"id":"cursor","kind":"key","key":"toggle_alt_cursor","name":"切换光标模式"}
+  ],
+  "defaults":["event","boat","bay","bag","build","trail","camera","home"],
+  "radial":{"west":"plant","north":"stow","south":"pattern","east":"guide","r3":"cursor"},
+  "pad":{"dpadUp":"event","dpadLeft":"trail","dpadRight":"boat","dpadDown":"bay","north":"bag","west":"camera","east":"build","south":"home","lb":"stow","r3":"cursor"}
+}

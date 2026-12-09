@@ -219,6 +219,11 @@ func IsDown(virtualKey int) bool {
 	return value&0x8000 != 0
 }
 
+func ForegroundWindow() uintptr {
+	hwnd, _, _ := user32.NewProc("GetForegroundWindow").Call()
+	return hwnd
+}
+
 // ForegroundIsOwnProcess reports whether the foreground window belongs to
 // this process. Global-test callers should always exclude this condition so
 // the mapper cannot type into its own controls.

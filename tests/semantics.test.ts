@@ -9,7 +9,7 @@ test("all presets, layers, and 18 controls share exact actions and semantic labe
 			south: { key: "SPACE", mode: "hold" }, east: { key: "ESC", mode: "tap" },
 			west: { key: "F", mode: "hold" }, north: { key: "E", mode: "tap" },
 			ls: { key: "WASD", mode: "hold" }, rs: { key: "MOUSE_MOVE", mode: "hold" },
-			l3: { key: "LSHIFT", mode: "hold" }, r3: { key: "toggle_alt_cursor", mode: "tap" },
+			l3: { key: "LCTRL", mode: "hold" }, r3: { key: "toggle_alt_cursor", mode: "tap" },
 			dpadUp: { key: "M", mode: "hold" }, dpadDown: { key: "Z", mode: "hold" },
 			dpadLeft: { key: "WHEEL_UP", mode: "tap" }, dpadRight: { key: "WHEEL_DOWN", mode: "tap" },
 			back: { key: "J", mode: "short" }, start: { key: "ESC", mode: "tap" },
@@ -70,8 +70,8 @@ test("required action semantics and Nintendo labels stay coupled to their keys",
 	const settings = { layers: presetLayers("standard") };
 	for (const [button, key, label] of [
 		["lt", "MOUSE_RIGHT", "冲刺"], ["rt", "MOUSE_LEFT", "使用"], ["lb", "TAB", "工具"],
-		["rb", "Q", "表情/扩展"], ["south", "SPACE", "跳跃"], ["east", "ESC", "返回"],
-		["l3", "LSHIFT", "奔跑"], ["r3", "toggle_alt_cursor", "光标"], ["dpadDown", "Z", "食物"],
+		["rb", "Q", "表情/菜单"], ["south", "SPACE", "跳跃"], ["east", "ESC", "返回"],
+		["l3", "LCTRL", "慢走"], ["r3", "toggle_alt_cursor", "光标"], ["dpadDown", "Z", "食物"],
 	] as const) {
 		const action = bindingFor(settings, "base", button);
 		expect(action.key).toBe(key);

@@ -32,6 +32,34 @@ export interface GamepadState {
   buttons: Record<string, boolean>;
 }
 
+export interface MenuSector {
+  id: string;
+  kind: string;
+  key?: string;
+  rx: number;
+  ry: number;
+  calibrated: boolean;
+}
+
+export interface QuickMenu {
+  enabled: boolean;
+  style: string;
+  holdMs: number;
+  sectors: MenuSector[];
+  home: ScreenPoint;
+}
+
+export interface QuickMenuState {
+  visible: boolean;
+  selected: number;
+}
+
+export interface ScreenPoint {
+  rx: number;
+  ry: number;
+  calibrated: boolean;
+}
+
 export interface Settings {
   schemaVersion: number;
   profile: string;
@@ -59,6 +87,7 @@ export interface Settings {
   overlayPosition: string;
   overlayOpacity: number;
   overlayCompact: boolean;
+  quickMenu: QuickMenu;
 }
 
 export interface Snapshot {
@@ -71,6 +100,9 @@ export interface Snapshot {
   activeLayer: string;
   cursorMode: boolean;
   toolRing: boolean;
+  quickMenu: QuickMenuState;
+  notice: string;
+  calibrationRemaining: number;
   sdlAvailable: boolean;
   sdlVersion: string;
   bleStatus: string;
@@ -82,6 +114,7 @@ export interface Snapshot {
 
 export const Controller = {
   applyPreset: bind<[string], void>("Controller.ApplyPreset", (id: string) => [id]),
+  clearHomeCalibration: bind<[], void>("Controller.ClearHomeCalibration", () => []),
   connectBLE: bind<[string], void>("Controller.ConnectBLE", (address: string) => [address]),
   defaultSettings: bind<[], Settings>("Controller.DefaultSettings", () => []),
   disconnectBLE: bind<[], void>("Controller.DisconnectBLE", () => []),
@@ -93,10 +126,12 @@ export const Controller = {
   setMappingEnabled: bind<[boolean], void>("Controller.SetMappingEnabled", (enabled: boolean) => [enabled]),
   setOverlayEnabled: bind<[boolean], void>("Controller.SetOverlayEnabled", (enabled: boolean) => [enabled]),
   setOverlayOptions: bind<[string, number, boolean], void>("Controller.SetOverlayOptions", (position: string, opacity: number, compact: boolean) => [position, opacity, compact]),
+  setQuickMenu: bind<[QuickMenu], void>("Controller.SetQuickMenu", (menu: QuickMenu) => [menu]),
   setSelectedDevice: bind<[string], void>("Controller.SetSelectedDevice", (id: string) => [id]),
   setSettings: bind<[Settings], void>("Controller.SetSettings", (s: Settings) => [s]),
   snapshot: bind<[], Snapshot>("Controller.Snapshot", () => []),
   startBLEScan: bind<[], void>("Controller.StartBLEScan", () => []),
+  startHomeCalibration: bind<[], void>("Controller.StartHomeCalibration", () => []),
   stopBLEScan: bind<[], void>("Controller.StopBLEScan", () => []),
   togglePaused: bind<[], boolean>("Controller.TogglePaused", () => []),
 } as const;

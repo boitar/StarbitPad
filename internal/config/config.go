@@ -16,7 +16,7 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 5
+const CurrentSchema = 6
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
@@ -56,6 +56,7 @@ func Defaults() model.Settings {
 		OverlayPosition:  "top-right",
 		OverlayOpacity:   0.76,
 		OverlayCompact:   true,
+		QuickMenu:        DefaultQuickMenu(),
 	}
 	deriveControls(&settings)
 	return settings
@@ -106,6 +107,11 @@ func Normalize(in model.Settings) model.Settings {
 	d.OverlayPosition = in.OverlayPosition
 	d.OverlayOpacity = in.OverlayOpacity
 	d.OverlayCompact = in.OverlayCompact
+	quickMenu := in.QuickMenu
+	if !quickMenu.Enabled && quickMenu.Style == "" && quickMenu.HoldMs == 0 && len(quickMenu.Sectors) == 0 && !quickMenu.Home.Calibrated {
+		quickMenu.Enabled = true
+	}
+	d.QuickMenu = NormalizeQuickMenu(quickMenu)
 	if d.ToggleOverlayKey == "" {
 		d.ToggleOverlayKey = Defaults().ToggleOverlayKey
 	}
@@ -138,6 +144,9 @@ func cloneLayers(layers map[string]map[string]model.Action) map[string]map[strin
 
 func Validate(settings model.Settings) error {
 	settings = Normalize(settings)
+	if err := ValidateQuickMenu(settings.QuickMenu); err != nil {
+		return err
+	}
 	checks := []struct {
 		name            string
 		value, min, max float64
@@ -255,6 +264,9 @@ func Decode(data []byte) (model.Settings, error) {
 		}
 	}
 	if settings.SchemaVersion < CurrentSchema {
+		if action := settings.Layers["base"]["l3"]; settings.Profile == Defaults().Profile && action.Key == "LSHIFT" && action.Mode == "hold" {
+			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "hold"}
+		}
 		if action := settings.Layers["base"]["lb"]; action.Key == "TAB" {
 			action.Mode = "hold"
 			settings.Layers["base"]["lb"] = action
