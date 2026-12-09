@@ -38,6 +38,8 @@ var MenuCatalog = func() struct {
 	return result
 }()
 
+var DefaultHomePoint = model.ScreenPoint{RX: 0.7345, RY: 0.0556, Calibrated: true}
+
 func MenuSlot(id string, point model.ScreenPoint) model.MenuSector {
 	for _, action := range MenuCatalog.Actions {
 		if action.ID == id {
@@ -53,8 +55,13 @@ func MenuSlot(id string, point model.ScreenPoint) model.MenuSector {
 
 func DefaultQuickMenu() model.QuickMenu {
 	menu := model.QuickMenu{Enabled: true, Style: "radial", HoldMs: 160}
+	menu.Home = DefaultHomePoint
 	for _, id := range MenuCatalog.Defaults {
-		menu.Sectors = append(menu.Sectors, MenuSlot(id, model.ScreenPoint{}))
+		point := model.ScreenPoint{}
+		if id == "home" {
+			point = menu.Home
+		}
+		menu.Sectors = append(menu.Sectors, MenuSlot(id, point))
 	}
 	return menu
 }

@@ -93,6 +93,10 @@ try {
     Copy-VerifiedFile (Join-Path $Tools 'sdl3\SDL3.dll') (Join-Path $stagingBundle 'SDL3.dll') '6CFFCF8ABEA2D0368AC7685E1E9BDF02A4F8D02BC33F623801F5898DE70C9AA1'
     Copy-VerifiedFile (Join-Path $Tools 'libusb\MinGW64\dll\libusb-1.0.dll') (Join-Path $stagingBundle 'libusb-1.0.dll') '5F9B026847DADFF2EE0891E1B6B607CD9A5E89EEF4FADEF17A25C72E781D5A3C'
     Copy-Item -LiteralPath (Join-Path $project 'docs\使用说明.txt') -Destination $stagingBundle -Force
+    $projectDocs = @('README.md', 'README.en.md', 'README.ja.md', 'LICENSE')
+    foreach ($name in $projectDocs) {
+        Copy-Item -LiteralPath (Join-Path $project $name) -Destination $stagingBundle -Force
+    }
     foreach ($name in @('SDL3.txt','libusb.txt','libusb-source.txt','MyGo.txt')) {
         Copy-Item -LiteralPath (Join-Path $project "resources\licenses\$name") -Destination $licenses -Force
     }
@@ -107,7 +111,7 @@ try {
         }
         $diagnostic | Select-Object sdlVersion,libusbLoadable,sdlHidapiLibusbHint,status
     }
-    $relativeFiles = @('星布谷地手柄助手.exe', 'SDL3.dll', 'libusb-1.0.dll', '使用说明.txt')
+    $relativeFiles = @('星布谷地手柄助手.exe', 'SDL3.dll', 'libusb-1.0.dll', '使用说明.txt') + $projectDocs
     $relativeFiles += @('SDL3.txt','libusb.txt','libusb-source.txt','MyGo.txt') | ForEach-Object { "licenses/$_" }
     $stream = [IO.File]::Create($tempZip)
     try {

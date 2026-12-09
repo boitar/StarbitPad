@@ -6,6 +6,7 @@ const prototypePath = fileURLToPath(new URL("./design-ref/index.html", import.me
 const prototypeModule = `${normalizePath(prototypePath)}?raw`;
 
 export default defineConfig({
+  build: { assetsInlineLimit: 65536 },
   plugins: [{
     name: "v3-prototype-markup",
     enforce: "pre",

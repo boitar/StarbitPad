@@ -27,11 +27,35 @@ func TestDefaultsAndPreservedZeroValues(t *testing.T) {
 	if err := Validate(got); err != nil {
 		t.Fatalf("valid zero deadzone/trigger values rejected: %v", err)
 	}
-	if !defaults.QuickMenu.Enabled || defaults.QuickMenu.Style != "radial" || defaults.QuickMenu.HoldMs != 160 || len(defaults.QuickMenu.Sectors) != 8 || defaults.QuickMenu.Sectors[7].ID != "home" || defaults.QuickMenu.Home.Calibrated {
+	if !defaults.QuickMenu.Enabled || defaults.QuickMenu.Style != "radial" || defaults.QuickMenu.HoldMs != 160 || len(defaults.QuickMenu.Sectors) != 8 || defaults.QuickMenu.Sectors[7].ID != "home" || defaults.QuickMenu.Home != DefaultHomePoint || defaults.QuickMenu.Sectors[7].ScreenPoint != DefaultHomePoint {
 		t.Fatalf("quick-menu defaults are incomplete: %+v", defaults.QuickMenu)
 	}
 	if !Normalize(model.Settings{}).QuickMenu.Enabled {
 		t.Fatal("zero-value settings lost the default quick menu")
+	}
+	if !defaults.SoundEnabled {
+		t.Fatal("sound should be enabled by default")
+	}
+}
+
+func TestSoundSettingMigrationAndPersistence(t *testing.T) {
+	legacy, err := Decode([]byte(`{"schemaVersion":6,"profile":"标准映射"}`))
+	if err != nil || !legacy.SoundEnabled {
+		t.Fatalf("legacy settings did not enable sounds by default: %+v %v", legacy, err)
+	}
+	legacy, err = Decode([]byte(`{"schemaVersion":6,"soundEnabled":false}`))
+	if err != nil || legacy.SoundEnabled {
+		t.Fatalf("explicit mute was not preserved: %+v %v", legacy, err)
+	}
+	settings := Defaults()
+	settings.SoundEnabled = false
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := Save(path, settings); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil || loaded.SoundEnabled {
+		t.Fatalf("mute did not survive config persistence: %+v %v", loaded, err)
 	}
 }
 
@@ -59,7 +83,10 @@ func TestQuickMenuUpgradeValidationAndPersistence(t *testing.T) {
 	if got.QuickMenu.Style != "pad" || got.QuickMenu.Home != settings.QuickMenu.Home || got.QuickMenu.Sectors[7].ScreenPoint != settings.QuickMenu.Home {
 		t.Fatalf("quick-menu settings did not survive persistence: %+v", got.QuickMenu)
 	}
-	for name, mutate := range map[string]func(*model.Settings){"style": func(s *model.Settings) { s.QuickMenu.Style = "other" }, "hold": func(s *model.Settings) { s.QuickMenu.HoldMs = 20 }, "slot": func(s *model.Settings) { s.QuickMenu.Sectors[0].Key = "NOT_A_KEY" }, "coordinates": func(s *model.Settings) { s.QuickMenu.Home.RX = 2 }} {
+	for name, mutate := range map[string]func(*model.Settings){"style": func(s *model.Settings) { s.QuickMenu.Style = "other" }, "hold": func(s *model.Settings) { s.QuickMenu.HoldMs = 20 }, "slot": func(s *model.Settings) { s.QuickMenu.Sectors[0].Key = "NOT_A_KEY" }, "coordinates": func(s *model.Settings) {
+		s.QuickMenu.Home.RX = 2
+		s.QuickMenu.Sectors[7].ScreenPoint = s.QuickMenu.Home
+	}} {
 		t.Run(name, func(t *testing.T) {
 			invalid := Defaults()
 			mutate(&invalid)
@@ -67,6 +94,26 @@ func TestQuickMenuUpgradeValidationAndPersistence(t *testing.T) {
 				t.Fatal("invalid quick-menu setting accepted")
 			}
 		})
+	}
+}
+
+func TestLegacyHomePointReceivesDefaultCalibration(t *testing.T) {
+	legacy, err := Decode([]byte(`{"schemaVersion":6,"quickMenu":{"enabled":true,"style":"radial","holdMs":160,"home":{"rx":0,"ry":0,"calibrated":false}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.QuickMenu.Home != DefaultHomePoint || legacy.QuickMenu.Sectors[7].ScreenPoint != DefaultHomePoint || legacy.SchemaVersion != CurrentSchema {
+		t.Fatalf("legacy home point was not migrated: %+v", legacy.QuickMenu)
+	}
+	settings := Defaults()
+	settings.QuickMenu = SetHomePoint(settings.QuickMenu, model.ScreenPoint{})
+	data, err := Encode(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := Decode(data)
+	if err != nil || cleared.QuickMenu.Home.Calibrated {
+		t.Fatalf("explicitly cleared home point was restored: %+v %v", cleared.QuickMenu.Home, err)
 	}
 }
 

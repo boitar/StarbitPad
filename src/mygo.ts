@@ -82,6 +82,7 @@ export interface Settings {
   vibration: boolean;
   globalTest: boolean;
   mappingEnabled: boolean;
+  soundEnabled: boolean;
   toggleOverlayKey: string;
   overlayEnabled: boolean;
   overlayPosition: string;

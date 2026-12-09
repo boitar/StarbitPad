@@ -2,7 +2,9 @@ import { Controller, events, type Device, type Settings, type Snapshot } from ".
 import { isMyGo } from "mygo-runtime";
 import prototypeHtml from "../design-ref/index.html?raw";
 import overrides from "./style.css?raw";
-import { renderV3Pad, v3Glyph, v3PinOrder } from "./v3-pad";
+import { v3Glyph, v3PinOrder } from "./v3-pad";
+import { renderPixelPad } from "./pixel-pad";
+import { playClick, playMappingSaved, playScaleTick } from "./ui-sounds";
 import { catalog, quickMenuCatalog, defaultSettings, bindingFor, bindingLabel, actionLabel, presetLayers, controlValues } from "./semantics";
 
 type LayerId = "base" | "rb" | "menu";
@@ -133,6 +135,13 @@ function mountPrototype() {
     banner.setAttribute("role", "status");
     banner.textContent = "离线只读预览 · MyGo bridge 未连接；设备、按键输入和保存状态均来自真实快照。";
     topbar.insertAdjacentElement("afterend", banner);
+
+    const soundButton = document.createElement("button");
+    soundButton.type = "button";
+    soundButton.id = "btnSoundToggle";
+    soundButton.className = "tactile-pill sound-toggle";
+    soundButton.dataset.action = "sound-toggle";
+    topbarRight.insertBefore(soundButton, root.querySelector("#btnTopHud"));
 
     const mappingButton = document.createElement("button");
     mappingButton.type = "button";
@@ -310,7 +319,10 @@ function renderPadStage(force = false) {
     extra.innerHTML = showExtraButtons ? buttons.map(id => renderPin(id, ecosystem)).join("") : "";
   }
   if (svg) {
-    svg.innerHTML = renderV3Pad(ecosystem, theme === "light", editingButton, hoveredButton, previewBayx);
+    svg.setAttribute("viewBox", "0 0 480 340");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    svg.innerHTML = renderPixelPad(ecosystem, editingButton, hoveredButton, previewBayx);
     svg.setAttribute("aria-label", `${mapName(ecosystem)} 外观预览与按键映射`);
   }
   updatePressedState();
@@ -332,7 +344,8 @@ function updateRangeFill(input: HTMLInputElement) {
   const min = Number(input.min);
   const max = Number(input.max);
   const value = Number(input.value);
-  input.style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
+  const fill = input.id === "rngSens" || input.id === "rngCursor" ? value / 10 : (value - min) / (max - min);
+  input.style.setProperty("--fill", `${fill * 100}%`);
 }
 
 function renderRanges() {
@@ -512,12 +525,21 @@ function updateRuntimeStatus() {
     mappingButton.firstElementChild?.classList.toggle("paused", !enabled);
     mappingButton.lastElementChild!.textContent = runtimeConnected ? enabled ? "映射已启用" : "映射已关闭" : "映射状态未知";
   }
+  const soundButton = get<HTMLButtonElement>("#btnSoundToggle");
+  if (soundButton) {
+    const enabled = state.settings.soundEnabled;
+    soundButton.classList.toggle("muted", !enabled);
+    soundButton.setAttribute("aria-pressed", String(enabled));
+    soundButton.setAttribute("aria-label", enabled ? "关闭音效" : "开启音效");
+    if (!soundButton.childElementCount) soundButton.innerHTML = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 6h3l4-4v12l-4-4H1z"/><path class="sound-wave" d="M10 5a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></svg><span></span>`;
+    soundButton.lastElementChild!.textContent = enabled ? "音效开" : "已静音";
+  }
   const topHud = get<HTMLElement>("#btnTopHud");
   topHud?.classList.toggle("active", state.overlayEnabled);
   const autoGame = get<HTMLElement>("#autoGameText");
   if (autoGame) autoGame.textContent = state.settings.globalTest ? "全局" : "已开启";
   const themeText = get<HTMLElement>("#themeValText");
-  if (themeText) themeText.textContent = theme === "dark" ? "暗色金属" : "银白工作室";
+  if (themeText) themeText.textContent = theme === "dark" ? "星夜石墨" : "晨光暖纸";
   const layerText = get<HTMLElement>("#snapshotLayerStatus");
   if (layerText) layerText.textContent = runtimeConnected ? `实际层 · ${state.cursorMode ? "菜单光标" : state.activeLayer === "rb" ? "RB 菜单" : "基础"}` : "实际层 · 离线未知";
   const screenTitle = get<HTMLElement>("#screen-keys");
@@ -620,6 +642,7 @@ async function saveAction(button: ButtonId, key: string, mode: string) {
   if (key === "toggle_alt_cursor") mode = "tap";
   const ok = await runBridge("保存按键映射", () => Controller.setLayerAction(layer, button, key, mode));
   if (!ok) return;
+  playMappingSaved(state.settings.soundEnabled);
   state.settings.layers[layer] ??= {};
   state.settings.layers[layer][button] = { key, mode };
   recording = false;
@@ -754,6 +777,9 @@ async function changeRange(input: HTMLInputElement, persist: boolean) {
   if (!key) return;
   const factor = key === "rightDeadzone" || key === "leftDeadzone" || key === "triggerThreshold" || key === "overlayOpacity" ? .01 : 1;
   const value = Number(input.value) * factor;
+  if ((input.id === "rngSens" || input.id === "rngCursor") && state.settings[key] !== value) {
+    playScaleTick(state.settings.soundEnabled, value);
+  }
   state.settings = { ...state.settings, [key]: value };
   const changes = { [key]: value, ...controlValues(state.settings) };
   rangeDraft = { ...rangeDraft, ...changes };
@@ -803,6 +829,9 @@ function bindEvents() {
     }
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-camera-mode],#swAutoCursor,#swReleaseAlt,[data-screen],[data-layer],[data-action],[data-id],[data-preset],[data-device],[data-preview-ecosystem],[data-bayx],[data-trig],[data-hmode],[data-pos],[data-action-key],[data-ble-address],[data-quick-style],#quickMenuEnabled,#btnCalibrateHome,#btnClearHome,#btnPreviewStyle,#btnDeviceMenu,#btnGearMenu,#btnPresetMenu,#btnToggleBackPaddles,#btnTopHud,#btnRunState,#btnToggleTheme,#btnToggleAutoGame,#btnOpenBleModal,#btnRecordKey,#btnCloseDrawer,#drawerScrim,#btnResetKey,#btnExportCfg,#btnImportCfg,#btnResetAll,#btnHudHotkey,#btnHoldRbPreview,#swInvertY,#swRumble,#swHudOn,#btnBleConnect");
     if (!target) return;
+    if (target.dataset.action !== "mapping-toggle" && target.dataset.action !== "sound-toggle" &&
+      target.dataset.actionKey === undefined && target.dataset.trig === undefined && target.id !== "btnResetKey" &&
+      target.id !== "btnRecordKey" && target.id !== "btnRunState") playClick(state.settings.soundEnabled);
     if (target.dataset.cameraMode) {
       const cameraMode = target.dataset.cameraMode;
       await saveSettings({ cameraMode, ...controlValues({ ...state.settings, cameraMode }) }, "cameraMode");
@@ -854,6 +883,7 @@ function bindEvents() {
     if (target.dataset.actionKey !== undefined && editingButton) { await saveAction(editingButton, target.dataset.actionKey, actionFor(mappingLayer, editingButton).mode); return; }
     if (target.dataset.trig && editingButton) { await saveAction(editingButton, actionFor(mappingLayer, editingButton).key, target.dataset.trig); return; }
     if (target.dataset.action === "mapping-toggle") { await setMappingEnabled(!state.settings.mappingEnabled); return; }
+    if (target.dataset.action === "sound-toggle") { await saveSettings({ soundEnabled: !state.settings.soundEnabled }, "soundEnabled"); return; }
     if (target.dataset.action === "ble-scan") { await runBridge("扫描蓝牙", () => Controller.startBLEScan()); return; }
     if (target.dataset.action === "ble-stop") { await runBridge("停止扫描", () => Controller.stopBLEScan()); return; }
     if (target.dataset.action === "ble-disconnect") { await runBridge("断开蓝牙", () => Controller.disconnectBLE()); return; }

@@ -54,6 +54,7 @@ type Settings struct {
 	Vibration         bool                         `json:"vibration"`
 	GlobalTest        bool                         `json:"globalTest"`
 	MappingEnabled    bool                         `json:"mappingEnabled"`
+	SoundEnabled      bool                         `json:"soundEnabled"`
 	ToggleOverlayKey  string                       `json:"toggleOverlayKey"`
 	OverlayEnabled    bool                         `json:"overlayEnabled"`
 	OverlayPosition   string                       `json:"overlayPosition"`

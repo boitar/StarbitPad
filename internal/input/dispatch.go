@@ -43,6 +43,22 @@ func NewDispatcher(sink Sink) *Dispatcher {
 
 func (d *Dispatcher) Send(events []ActionEvent) error { return d.Apply(Frame{Actions: events}) }
 
+func (d *Dispatcher) Tap(action string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.held[action] {
+		return nil
+	}
+	if d.sink == nil {
+		return errors.New("input action sender is unavailable")
+	}
+	if err := d.sink.SendAction(action, true); err != nil {
+		return err
+	}
+	d.held[action] = true
+	return d.apply(action, false)
+}
+
 func (d *Dispatcher) Apply(frame Frame) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

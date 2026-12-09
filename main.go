@@ -25,7 +25,9 @@ import (
 	"example.com/petit-planet-suite/internal/input"
 	"example.com/petit-planet-suite/internal/mapper"
 	"example.com/petit-planet-suite/internal/model"
+	"example.com/petit-planet-suite/internal/sound"
 	"example.com/petit-planet-suite/internal/switchusb"
+	"example.com/petit-planet-suite/internal/uinav"
 	"github.com/egoist/mygo"
 )
 
@@ -43,6 +45,7 @@ type Controller struct {
 	backend             *gamepad.Backend
 	switchUSB           *switchusb.Backend
 	ble                 *ble.Controller
+	sound               *sound.Player
 	engine              *mapper.Engine
 	main, hud           *mygo.Window
 	menu                *mygo.Window
@@ -52,6 +55,7 @@ type Controller struct {
 	stopped             chan struct{}
 	workerDone          chan struct{}
 	workerStarted       bool
+	navProfiles         uinav.Profiles
 	calibrationDeadline time.Time
 	calibrationToken    uint64
 	noticeToken         uint64
@@ -102,8 +106,13 @@ func (c *Controller) updateSettings(update func(*model.Settings), release bool) 
 		c.releaseLocked()
 	}
 	c.mu.Lock()
+	previousMapping, currentMapping := c.settings.MappingEnabled && !c.paused, s.MappingEnabled && !c.paused
 	c.settings = s
+	if c.sound != nil {
+		c.sound.SetEnabled(s.SoundEnabled)
+	}
 	c.mu.Unlock()
+	c.playSound(sound.MappingChange(previousMapping, currentMapping))
 	return nil
 }
 
@@ -153,6 +162,13 @@ func (c *Controller) SetSelectedDevice(id string) error {
 }
 func (c *Controller) SetMappingEnabled(enabled bool) error {
 	return c.updateSettings(func(s *model.Settings) { s.MappingEnabled = enabled }, true)
+}
+
+func (c *Controller) playSound(event sound.Event) {
+	if c.sound == nil || event == "" {
+		return
+	}
+	c.sound.Play(event)
 }
 func (c *Controller) SetOverlayEnabled(enabled bool) error {
 	return c.updateSettings(func(s *model.Settings) { s.OverlayEnabled = enabled }, false)
@@ -205,6 +221,7 @@ func (c *Controller) StartHomeCalibration() {
 		} else if err != nil {
 			c.notify("光标不在游戏窗口内，校准已取消，请重试。")
 		} else {
+			c.playSound(sound.CalibrateOK)
 			c.notify("返回我家位置已校准。")
 		}
 	}()
@@ -259,11 +276,17 @@ func (c *Controller) ClearHomeCalibration() error {
 func (c *Controller) TogglePaused() bool {
 	c.engineMu.Lock()
 	defer c.engineMu.Unlock()
+	return c.togglePausedLocked()
+}
+
+func (c *Controller) togglePausedLocked() bool {
 	c.mu.Lock()
 	c.paused = !c.paused
 	paused := c.paused
+	enabled := c.settings.MappingEnabled
 	c.mu.Unlock()
 	c.releaseLocked()
+	c.playSound(sound.MappingChange(enabled && paused, enabled && !paused))
 	return paused
 }
 func (c *Controller) StartBLEScan() error { return c.ble.StartScan() }
@@ -363,6 +386,8 @@ func (c *Controller) run() {
 	var devices []model.Device
 	var nextRefresh time.Time
 	var overlayWasDown, pauseWasDown bool
+	var connectionTracker sound.ConnectionTracker
+	var quickMenuWasVisible bool
 	previousDevice := ""
 	feedbackDevice := ""
 	var feedbackUntil time.Time
@@ -434,10 +459,12 @@ func (c *Controller) run() {
 			c.engineMu.Unlock()
 			continue
 		}
+		c.playSound(connectionTracker.Update(connected, now))
 		deviceChanged := pad.ID != previousDevice
 		if deviceChanged {
 			c.releaseLocked()
 			c.engine = mapper.NewEngine()
+			c.engine.SetNavigator(uinav.NewNavigator(c.navProfiles, uinav.NewDesktop()))
 			previousDevice = pad.ID
 		}
 		overlayDown := input.IsDown(overlayVK(settings.ToggleOverlayKey))
@@ -456,11 +483,7 @@ func (c *Controller) run() {
 		pad.CursorVisible = active && settings.AutoCursor && input.CursorVisible()
 		out := c.engine.Step(pad, settings, active, now)
 		if keyboardPause || (out.TogglePause && !deviceChanged) {
-			paused = !paused
-			c.mu.Lock()
-			c.paused = paused
-			c.mu.Unlock()
-			c.releaseLocked()
+			paused = c.togglePausedLocked()
 		}
 		if active && settings.MappingEnabled && !out.TogglePause {
 			c.applyOutput(out)
@@ -473,6 +496,10 @@ func (c *Controller) run() {
 		c.mu.Lock()
 		c.state.QuickMenu = out.QuickMenu
 		c.mu.Unlock()
+		if out.QuickMenu.Visible && !quickMenuWasVisible {
+			c.playSound(sound.QuickMenuOpen)
+		}
+		quickMenuWasVisible = out.QuickMenu.Visible
 		c.engineMu.Unlock()
 
 		if feedbackDevice != "" && (now.After(feedbackUntil) || feedbackDevice != pad.ID || !active || paused || !settings.Vibration || !settings.MappingEnabled) {
@@ -554,6 +581,11 @@ func (c *Controller) applyOutput(out mapper.Output) {
 			}
 		}(out.ScreenClick.ScreenPoint)
 	}
+	if err := input.Apply(input.Frame{Actions: out.Events, MouseX: out.MouseX, MouseY: out.MouseY, Wheels: out.Wheels}); err != nil {
+		c.setError(err)
+		return
+	}
+	c.setError(uinav.ApplyIntent(out.Navigation, input.DefaultDispatcher().Tap, input.SendWheel))
 }
 
 func (c *Controller) uiLoop() {
@@ -764,12 +796,18 @@ func startApplication(diagnosePath string, noElevate bool) error {
 			return
 		}
 		c.configPath = filepath.Join(filepath.Dir(exe), "config.json")
+		profiles, err := uinav.LoadProfiles(exe)
+		c.navProfiles = profiles
+		if err != nil {
+			c.setError(fmt.Errorf("读取菜单导航配置失败：%w", err))
+		}
 		settings, err := config.Load(c.configPath)
 		if err != nil {
 			c.setError(fmt.Errorf("读取配置失败，使用默认配置：%w", err))
 			settings = config.Defaults()
 		}
 		c.settings = settings
+		c.sound = sound.New(settings.SoundEnabled, nil)
 		native := c.backend.Snapshot()
 		c.state.SDLAvailable, c.state.SDLVersion = native.Available, native.Version
 		if native.Error != "" {
@@ -880,6 +918,7 @@ func runDiagnostic(path string, backend *gamepad.Backend, wireless *ble.Controll
 func main() {
 	diagnose := flag.String("diagnose", "", "输出只读设备诊断 JSON")
 	noElevate := flag.Bool("no-elevate", false, "以普通权限运行")
+	probeGDI := flag.Bool("probe-gdi", false, "输出一秒只读 Win32 GDI 取色诊断")
 	flag.Parse()
 	diagnosticRequested := false
 	flag.Visit(func(option *flag.Flag) { diagnosticRequested = diagnosticRequested || option.Name == "diagnose" })
@@ -890,6 +929,17 @@ func main() {
 	if len(flag.Args()) != 0 {
 		fmt.Fprintln(os.Stderr, "未知参数：", strings.Join(flag.Args(), " "))
 		os.Exit(2)
+	}
+	if *probeGDI {
+		if diagnosticRequested {
+			fmt.Fprintln(os.Stderr, "--probe-gdi 与 --diagnose 请分开运行")
+			os.Exit(2)
+		}
+		if err := uinav.Probe(os.Stdout); err != nil {
+			log.Print(err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := startApplication(*diagnose, *noElevate); err != nil {
 		log.Print(err)

@@ -16,7 +16,7 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 6
+const CurrentSchema = 7
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
@@ -52,6 +52,7 @@ func Defaults() model.Settings {
 		RightDeadzone:    0.14,
 		TriggerThreshold: 45.0 / 255.0,
 		MappingEnabled:   true,
+		SoundEnabled:     true,
 		ToggleOverlayKey: "F9",
 		OverlayPosition:  "top-right",
 		OverlayOpacity:   0.76,
@@ -102,6 +103,7 @@ func Normalize(in model.Settings) model.Settings {
 	d.Vibration = in.Vibration
 	d.GlobalTest = in.GlobalTest
 	d.MappingEnabled = in.MappingEnabled
+	d.SoundEnabled = in.SoundEnabled
 	d.ToggleOverlayKey = in.ToggleOverlayKey
 	d.OverlayEnabled = in.OverlayEnabled
 	d.OverlayPosition = in.OverlayPosition
@@ -264,6 +266,9 @@ func Decode(data []byte) (model.Settings, error) {
 		}
 	}
 	if settings.SchemaVersion < CurrentSchema {
+		if !settings.QuickMenu.Home.Calibrated {
+			settings.QuickMenu = SetHomePoint(settings.QuickMenu, DefaultHomePoint)
+		}
 		if action := settings.Layers["base"]["l3"]; settings.Profile == Defaults().Profile && action.Key == "LSHIFT" && action.Mode == "hold" {
 			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "hold"}
 		}

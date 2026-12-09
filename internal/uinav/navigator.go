@@ -1,0 +1,365 @@
+package uinav
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+type Direction string
+
+const (
+	Up    Direction = "up"
+	Down  Direction = "down"
+	Left  Direction = "left"
+	Right Direction = "right"
+)
+
+func (d Direction) valid() bool { return d == Up || d == Down || d == Left || d == Right }
+
+type Buttons uint16
+
+const (
+	View Buttons = 1 << iota
+	Accept
+	Back
+	LB
+	RB
+	DPadUp
+	DPadDown
+	DPadLeft
+	DPadRight
+)
+
+const directionButtons = DPadUp | DPadDown | DPadLeft | DPadRight
+const samplingButtons = LB | RB | directionButtons
+
+type Window struct {
+	ID            uintptr
+	Client        Client
+	Cursor        Point
+	CursorVisible bool
+	MouseDown     bool
+}
+
+type Desktop interface {
+	Window() Window
+	Sample(Window, []Point) ([]RGB, bool)
+	OwnsCursor(Window) bool
+}
+
+type Controls struct {
+	Buttons       Buttons
+	Chord         bool
+	LeftY, RightY float64
+}
+
+type Intent struct {
+	Window Window
+	Move   *Point
+	Click  bool
+	Escape bool
+	Wheel  int
+}
+
+type Decision struct {
+	Intent
+	Cursor    bool
+	Grid      bool
+	Consumed  Buttons
+	UseRightY bool
+}
+
+type Navigator struct {
+	desktop     Desktop
+	detector    detector
+	manual      *Profile
+	previous    Buttons
+	consumed    Buttons
+	window      Window
+	viewAt      time.Time
+	grid        bool
+	manualArmed bool
+	page        *Profile
+	focus       *Point
+	node        int
+	wheel       WheelAccumulator
+	rightWheel  bool
+}
+
+func NewNavigator(profiles Profiles, desktop Desktop) *Navigator {
+	return &Navigator{desktop: desktop, detector: detector{profiles: profiles}, manual: profiles.manual()}
+}
+
+func (n *Navigator) Reset() {
+	n.window = Window{}
+	n.viewAt = time.Time{}
+	n.grid, n.manualArmed = false, false
+	n.page, n.focus = nil, nil
+	n.node = -1
+	n.wheel, n.rightWheel = WheelAccumulator{}, false
+	n.detector.window = Window{}
+}
+
+func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decision {
+	down := controls.Buttons
+	edge := down &^ n.previous
+	released := n.previous &^ down
+	n.previous = down
+	n.consumed &= down
+	var window Window
+	if enabled {
+		window = n.desktop.Window()
+	}
+	if window.ID == 0 || !window.Client.valid() || !window.CursorVisible {
+		n.Reset()
+		return Decision{Consumed: n.consumed}
+	}
+	if n.window.ID != window.ID || n.window.Client != window.Client {
+		n.Reset()
+		edge &^= n.consumed
+	}
+	if window.MouseDown && !n.window.MouseDown {
+		n.page, n.focus, n.node = nil, nil, -1
+		n.manualArmed = false
+		n.detector.window = Window{}
+	}
+	if n.focus != nil && window.Cursor != *n.focus {
+		n.focus = nil
+	}
+	n.window = window
+	decision := Decision{Intent: Intent{Window: window}, Cursor: true}
+	if controls.Chord {
+		n.viewAt = time.Time{}
+		n.wheel = WheelAccumulator{}
+	} else {
+		n.navigate(&decision, down, edge, released, now)
+		if decision.Move == nil && !decision.Click && !decision.Escape && edge&(View|Back|Accept) == 0 {
+			n.scroll(&decision, controls, now)
+		} else {
+			n.wheel = WheelAccumulator{}
+		}
+	}
+	decision.Grid, decision.Consumed = n.grid, n.consumed
+	return decision
+}
+
+func (n *Navigator) navigate(decision *Decision, down, edge, released Buttons, now time.Time) {
+	if edge&View != 0 {
+		n.viewAt = now
+		n.consumed |= View
+	}
+	if released&View != 0 && !n.viewAt.IsZero() {
+		if elapsed := now.Sub(n.viewAt); elapsed >= 0 && elapsed < 380*time.Millisecond {
+			n.grid = !n.grid
+			n.manualArmed = n.grid && n.page == nil
+			n.focus = nil
+		}
+		n.viewAt = time.Time{}
+	}
+	if down&Accept != 0 && (n.grid || !n.desktop.OwnsCursor(decision.Window)) {
+		n.consumed |= Accept
+	}
+	if edge&Back != 0 {
+		n.consumed |= Back
+		decision.Escape = !n.grid
+		n.grid, n.manualArmed = false, false
+		n.focus = nil
+		if decision.Escape {
+			n.page, n.node = nil, -1
+		}
+		return
+	}
+	if gesture := edge & samplingButtons; gesture != 0 {
+		n.stepTargets(decision, gesture, now)
+		return
+	}
+	if edge&Accept != 0 {
+		decision.Click = n.grid && n.focus != nil && decision.Window.Cursor == *n.focus
+		n.focus, n.page, n.node = nil, nil, -1
+		n.manualArmed = false
+	}
+}
+
+func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Time) {
+	match, available, repeated := n.detector.detect(n.desktop, decision.Window, gesture, now)
+	if !available {
+		n.page, n.focus = nil, nil
+		n.node = -1
+		n.grid, n.manualArmed = false, false
+		return
+	}
+	page := match.Profile
+	if page != nil {
+		n.manualArmed = false
+	} else if n.grid && n.manualArmed {
+		page = n.manual
+	}
+	if page != n.page {
+		n.focus = nil
+		n.node = -1
+	}
+	n.page = page
+	if page == nil {
+		n.grid = false
+		return
+	}
+	if gesture&(LB|RB) != 0 && len(page.Tabs) != 0 {
+		n.consumed |= gesture
+		if !repeated && match.ActiveTab >= 0 && gesture&(LB|RB) != LB|RB {
+			step := 1
+			if gesture&LB != 0 {
+				step = -1
+			}
+			next := stepTab(match.ActiveTab, step, len(page.Tabs), page.WrapTabs)
+			if next != match.ActiveTab {
+				n.move(decision, page.Tabs[next], true)
+				n.node = -1
+			}
+		}
+		return
+	}
+	if gesture&directionButtons == 0 || (!n.grid && !page.ClickOnMove) {
+		return
+	}
+	n.consumed |= gesture & directionButtons
+	direction := pressedDirection(gesture)
+	if repeated || !direction.valid() || !axisAllows(page.NodeAxis, direction) {
+		return
+	}
+	targets := page.Nodes
+	active := match.ActiveNode
+	if len(targets) == 0 {
+		targets, active = page.Tabs, match.ActiveTab
+	}
+	if len(targets) == 0 {
+		return
+	}
+	if page.ClickOnMove && active < 0 && targets[0].Highlight != nil {
+		return
+	}
+	client := decision.Window.Client
+	if active < 0 {
+		if page.ScrollRedirectX > 0 && !inSidebar(decision.Window, page.ScrollRedirectX) {
+			active = n.node
+		} else {
+			active = nearest(targets, client, decision.Window.Cursor)
+		}
+	}
+	next := active
+	if active < 0 {
+		next = 0
+	} else if n.focus != nil || page.ClickOnMove || active == match.ActiveNode || targets[active].Point.Resolve(client) == decision.Window.Cursor {
+		next = nextNode(targets, client, active, direction)
+	}
+	if next >= 0 {
+		n.node = next
+		n.move(decision, targets[next], page.ClickOnMove)
+	}
+}
+
+func (n *Navigator) move(decision *Decision, target Target, click bool) {
+	point := target.Point.Resolve(decision.Window.Client)
+	decision.Move, decision.Click = &point, click
+	n.focus = &point
+}
+
+func (n *Navigator) scroll(decision *Decision, controls Controls, now time.Time) {
+	right := n.grid || (n.page != nil && n.page.ScrollWithRight && wheelAxis(controls.RightY))
+	if right != n.rightWheel {
+		n.wheel, n.rightWheel = WheelAccumulator{}, right
+	}
+	axis := controls.LeftY
+	if right {
+		axis = controls.RightY
+	}
+	decision.UseRightY = right
+	decision.Wheel = n.wheel.Step(axis, now)
+	if decision.Wheel == 0 || n.page == nil || n.page.ScrollTarget == nil {
+		return
+	}
+	window := decision.Window
+	if n.page.ScrollRedirectX == 0 || inSidebar(window, n.page.ScrollRedirectX) {
+		point := n.page.ScrollTarget.Resolve(window.Client)
+		n.focus = nil
+		decision.Move = &point
+	}
+}
+
+func inSidebar(window Window, baselineX float64) bool {
+	width := baselineX * float64(window.Client.Height) / 1080
+	x := float64(window.Cursor.X - window.Client.Origin.X)
+	return x >= 0 && x < width
+}
+
+func stepTab(active, step, count int, wrap bool) int {
+	next := active + step
+	if wrap {
+		return (next + count) % count
+	}
+	return min(max(next, 0), count-1)
+}
+
+func axisAllows(axis, direction Direction) bool {
+	return axis == "" || (axis == Up && (direction == Up || direction == Down)) ||
+		(axis == Left && (direction == Left || direction == Right))
+}
+
+func pressedDirection(button Buttons) Direction {
+	switch button & directionButtons {
+	case DPadUp:
+		return Up
+	case DPadDown:
+		return Down
+	case DPadLeft:
+		return Left
+	case DPadRight:
+		return Right
+	}
+	return ""
+}
+
+func nearest(targets []Target, client Client, cursor Point) int {
+	if !client.contains(cursor) {
+		return -1
+	}
+	result, best := -1, math.Inf(1)
+	for index, target := range targets {
+		point := target.Point.Resolve(client)
+		distance := math.Hypot(float64(point.X-cursor.X), float64(point.Y-cursor.Y))
+		if distance < best {
+			result, best = index, distance
+		}
+	}
+	return result
+}
+
+func nextNode(targets []Target, client Client, active int, direction Direction) int {
+	from := targets[active]
+	if id := from.Neighbors[direction]; id != "" {
+		return slices.IndexFunc(targets, func(target Target) bool { return target.ID == id })
+	}
+	origin := from.Point.Resolve(client)
+	result, best := -1, math.Inf(1)
+	for index, target := range targets {
+		point := target.Point.Resolve(client)
+		dx, dy := float64(point.X-origin.X), float64(point.Y-origin.Y)
+		forward, cross := dx, dy
+		switch direction {
+		case Up:
+			forward, cross = -dy, dx
+		case Down:
+			forward, cross = dy, dx
+		case Left:
+			forward = -dx
+		}
+		if forward <= 0 || math.Abs(cross) > forward {
+			continue
+		}
+		distance := math.Hypot(forward, cross) + math.Abs(cross)
+		if distance < best {
+			result, best = index, distance
+		}
+	}
+	return result
+}
