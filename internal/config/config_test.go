@@ -159,14 +159,72 @@ func TestCatalogBindingsAndLabelsMatchAcrossPresetsAndLayers(t *testing.T) {
 	if len(Catalog.Buttons) != 18 || len(Catalog.Presets) != 3 || len(Catalog.Layers) != 3 {
 		t.Fatalf("catalog no longer covers all controller buttons, presets, and layers: buttons=%d presets=%d layers=%d", len(Catalog.Buttons), len(Catalog.Presets), len(Catalog.Layers))
 	}
+	expected := map[string]map[string]model.Action{
+		"base": {
+			"lt": {Key: "MOUSE_RIGHT", Mode: "hold"}, "rt": {Key: "MOUSE_LEFT", Mode: "hold"},
+			"lb": {Key: "TAB", Mode: "hold"}, "rb": {Key: "Q", Mode: "tap"},
+			"south": {Key: "SPACE", Mode: "hold"}, "east": {Key: "ESC", Mode: "tap"},
+			"west": {Key: "F", Mode: "hold"}, "north": {Key: "E", Mode: "tap"},
+			"ls": {Key: "WASD", Mode: "hold"}, "rs": {Key: "MOUSE_MOVE", Mode: "hold"},
+			"l3": {Key: "LSHIFT", Mode: "hold"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
+			"dpadUp": {Key: "M", Mode: "hold"}, "dpadDown": {Key: "Z", Mode: "hold"},
+			"dpadLeft": {Key: "WHEEL_UP", Mode: "tap"}, "dpadRight": {Key: "WHEEL_DOWN", Mode: "tap"},
+			"back": {Key: "J", Mode: "short"}, "start": {Key: "ESC", Mode: "tap"},
+		},
+		"rb": {
+			"south": {Key: "N", Mode: "hold"}, "east": {Key: "K", Mode: "hold"},
+			"west": {Key: "T", Mode: "hold"}, "north": {Key: "R", Mode: "hold"},
+			"lb": {Key: "C", Mode: "hold"}, "dpadUp": {Key: "L", Mode: "hold"},
+			"dpadDown": {Key: "X", Mode: "hold"}, "dpadLeft": {Key: "G", Mode: "hold"},
+			"dpadRight": {Key: "F3", Mode: "hold"}, "start": {Key: "P", Mode: "tap"},
+			"back": {Key: "Y", Mode: "tap"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
+		},
+		"menu": {
+			"dpadUp": {Key: "W", Mode: "hold"}, "dpadDown": {Key: "S", Mode: "hold"},
+			"dpadLeft": {Key: "A", Mode: "hold"}, "dpadRight": {Key: "D", Mode: "hold"},
+			"south": {Key: "MOUSE_LEFT", Mode: "hold"}, "east": {Key: "ESC", Mode: "tap"},
+			"rt": {Key: "MOUSE_LEFT", Mode: "hold"}, "r3": {Key: ActionToggleAltCursor, Mode: "tap"},
+		},
+	}
 	for _, presetID := range []string{"standard", "nintendo", "playstation"} {
 		settings := Preset(presetID)
-		if presetID == "nintendo" && settings.Layers["base"]["south"].Key != "ESC" {
-			t.Errorf("%s face-button swap did not swap behavior with labels: %+v", presetID, settings.Layers["base"])
+		wantLayers := map[string]map[string]model.Action{}
+		for layer, actions := range expected {
+			wantLayers[layer] = make(map[string]model.Action, len(actions))
+			for button, action := range actions {
+				wantLayers[layer][button] = action
+			}
 		}
-		for layer := range settings.Layers {
+		if presetID == "nintendo" {
+			for _, actions := range wantLayers {
+				for _, pair := range [][2]string{{"south", "east"}, {"west", "north"}} {
+					first, firstOK := actions[pair[0]]
+					second, secondOK := actions[pair[1]]
+					delete(actions, pair[0])
+					delete(actions, pair[1])
+					if secondOK {
+						actions[pair[0]] = second
+					}
+					if firstOK {
+						actions[pair[1]] = first
+					}
+				}
+			}
+		}
+		for _, layer := range []string{"base", "rb", "menu"} {
 			for _, button := range Catalog.Buttons {
 				action := Binding(settings, layer, button)
+				want := wantLayers[layer][button]
+				if button == "ls" {
+					want = model.Action{Key: "WASD", Mode: "hold"}
+				} else if button == "rs" {
+					want = model.Action{Key: "MOUSE_MOVE", Mode: "hold"}
+				} else if want.Mode == "" {
+					want = model.Action{Mode: "hold"}
+				}
+				if action.Key != want.Key || action.Mode != want.Mode {
+					t.Errorf("%s.%s.%s action=%+v, want %+v", presetID, layer, button, action, want)
+				}
 				if action.Label != "" {
 					t.Fatalf("presentation metadata leaked into action binding: %s.%s=%+v", layer, button, action)
 				}
@@ -174,21 +232,35 @@ func TestCatalogBindingsAndLabelsMatchAcrossPresetsAndLayers(t *testing.T) {
 				if action.Key == "" && label != "未设置" {
 					t.Errorf("%s.%s empty binding label=%q", layer, button, label)
 				}
-				if action.Key != "" && (label == "" || label == action.Key) {
-					t.Errorf("%s.%s has no semantic label: %+v", layer, button, action)
+				wantLabel := "未设置"
+				if action.Key != "" {
+					wantLabel = Catalog.ButtonLabels[button][action.Key]
+					if wantLabel == "" {
+						wantLabel = Catalog.LayerLabels[layer][action.Key]
+					}
+					if wantLabel == "" {
+						wantLabel = Catalog.Semantics[action.Key]
+					}
+					if wantLabel == "" {
+						wantLabel = action.Key
+					}
+					wantLabel += Catalog.ButtonSuffixes[layer][button]
+				}
+				if label != wantLabel {
+					t.Errorf("%s.%s.%s label=%q, want %q for action %s", presetID, layer, button, label, wantLabel, action.Key)
 				}
 			}
 		}
 	}
 	defaults := Defaults()
-	for _, tt := range []struct{ button, key, label string }{{"east", "ESC", "返回"}, {"rb", "Q", "表情/更多"}, {"l3", "LCTRL", "慢走"}, {"r3", ActionToggleAltCursor, "光标"}, {"lb", "TAB", "工具环"}, {"south", "SPACE", "翻越"}, {"dpadDown", "Z", "餐食"}, {"start", "ESC", "手机"}, {"back", "J", "备忘录"}} {
+	for _, tt := range []struct{ button, key, label string }{{"east", "ESC", "返回"}, {"rb", "Q", "表情/扩展"}, {"l3", "LSHIFT", "奔跑"}, {"r3", ActionToggleAltCursor, "光标"}, {"lb", "TAB", "工具"}, {"south", "SPACE", "跳跃"}, {"dpadDown", "Z", "食物"}, {"start", "ESC", "手机"}, {"back", "J", "备忘"}} {
 		action := Binding(defaults, "base", tt.button)
 		if action.Key != tt.key || BindingLabel(action, "base", tt.button) != tt.label {
 			t.Errorf("base.%s=%+v label=%q; want %s %q", tt.button, action, BindingLabel(action, "base", tt.button), tt.key, tt.label)
 		}
 	}
-	if got := Binding(Preset("standard"), "rb", "dpadLeft").Key; got != "G" {
-		t.Fatalf("RB+left=%q, want G", got)
+	if got := BindingLabel(Binding(defaults, "rb", "dpadLeft"), "rb", "dpadLeft"); got != "生活指南" {
+		t.Fatalf("RB+left label=%q, want 生活指南", got)
 	}
 	if got := BindingLabel(Binding(defaults, "base", "backLong"), "base", "backLong"); got != "切追踪" {
 		t.Fatalf("long Back label=%q, want 切追踪", got)
@@ -226,7 +298,7 @@ func TestDecodeMigratesOldLabelsAndCursorDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LCTRL" || got.Layers["base"]["lb"].Mode != "hold" {
+		if got.CursorSpeed != 2000 || got.CursorLevel != 5 || got.Layers["base"]["east"].Key != "ESC" || got.Layers["base"]["east"].Label != "" || got.Layers["base"]["l3"].Key != "LSHIFT" || got.Layers["base"]["l3"].Label != "" || got.Layers["base"]["lb"].Mode != "hold" {
 			t.Errorf("old default profile was not repaired: %+v", got)
 		}
 	}
@@ -238,6 +310,24 @@ func TestDecodeMigratesOldLabelsAndCursorDefaults(t *testing.T) {
 		}
 		if east := got.Layers["base"]["east"]; east.Key != "ESC" || east.Label != "" {
 			t.Errorf("legacy east button mismatch was not repaired: %+v", east)
+		}
+	}
+}
+
+func TestDecodeUsesActualKeysForMigratedDefaultLabels(t *testing.T) {
+	payload := []byte(`{"schemaVersion":3,"profile":"Xbox / XInput","layers":{"base":{"east":{"key":"ESC","mode":"tap","label":"表情"},"rb":{"key":"Q","mode":"tap","label":"更多"},"l3":{"key":"LSHIFT","mode":"hold","label":"慢走"}}}}`)
+	got, err := Decode(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ button, layer, key, label string }{
+		{"east", "base", "ESC", "返回"},
+		{"rb", "base", "Q", "表情/扩展"},
+		{"l3", "base", "LSHIFT", "奔跑"},
+	} {
+		action := Binding(got, tt.layer, tt.button)
+		if action.Key != tt.key || BindingLabel(action, tt.layer, tt.button) != tt.label {
+			t.Errorf("migrated %s.%s=%+v label=%q, want %s %q", tt.layer, tt.button, action, BindingLabel(action, tt.layer, tt.button), tt.key, tt.label)
 		}
 	}
 }

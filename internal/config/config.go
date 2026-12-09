@@ -16,7 +16,7 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 4
+const CurrentSchema = 5
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
@@ -258,9 +258,6 @@ func Decode(data []byte) (model.Settings, error) {
 		if action := settings.Layers["base"]["lb"]; action.Key == "TAB" {
 			action.Mode = "hold"
 			settings.Layers["base"]["lb"] = action
-		}
-		if action := settings.Layers["base"]["l3"]; action.Key == "LSHIFT" && action.Mode == "hold" {
-			settings.Layers["base"]["l3"] = model.Action{Key: "LCTRL", Mode: "hold"}
 		}
 		if action := settings.Layers["rb"]["dpadLeft"]; action.Key == "F2" {
 			settings.Layers["rb"]["dpadLeft"] = model.Action{Key: "G", Mode: action.Mode}
