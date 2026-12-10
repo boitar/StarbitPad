@@ -5,8 +5,11 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
+
+	"example.com/petit-planet-suite/internal/input"
 )
 
 var (
@@ -48,7 +51,12 @@ var (
 		r, _, err := gdiFlush.Call()
 		return r, err
 	}
+	activeSyntheticClicks atomic.Int32
 )
+
+func syntheticMouseDownActive() bool {
+	return activeSyntheticClicks.Load() > 0 || input.SyntheticMouseDown()
+}
 
 type winPoint struct{ X, Y int32 }
 type winRect struct{ Left, Top, Right, Bottom int32 }
@@ -107,8 +115,17 @@ func (d *nativeDesktop) Window() Window {
 	if !ok {
 		return Window{}
 	}
+	synthBefore := syntheticMouseDownActive()
 	button, _, _ := getAsyncKeyState.Call(1)
-	return Window{ID: hwnd, Client: client, Cursor: cursor, CursorVisible: visible, MouseDown: button&0x8000 != 0}
+	synthAfter := syntheticMouseDownActive()
+	return Window{
+		ID:                 hwnd,
+		Client:             client,
+		Cursor:             cursor,
+		CursorVisible:      visible,
+		MouseDown:          button&0x8000 != 0,
+		SyntheticMouseDown: synthBefore || synthAfter,
+	}
 }
 
 func (*nativeDesktop) OwnsCursor(window Window) bool {
@@ -268,6 +285,8 @@ func ApplyIntent(intent Intent, tap func(string) error, wheel func(int) error) e
 		return nil
 	}
 	if intent.Click {
+		activeSyntheticClicks.Add(1)
+		defer activeSyntheticClicks.Add(-1)
 		return tap("MOUSE_LEFT")
 	}
 	if intent.Wheel != 0 {

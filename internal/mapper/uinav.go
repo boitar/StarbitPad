@@ -3,6 +3,7 @@ package mapper
 import (
 	"time"
 
+	"example.com/petit-planet-suite/internal/input"
 	"example.com/petit-planet-suite/internal/model"
 	"example.com/petit-planet-suite/internal/uinav"
 )
@@ -20,11 +21,25 @@ var navigationButtons = [...]struct {
 
 func (e *Engine) SetNavigator(nav *uinav.Navigator) { e.nav = nav }
 
+func (e *Engine) SetSyntheticMouseDown(fn func() bool) { e.syntheticMouseDown = fn }
+
+func (e *Engine) isSyntheticMouseDown() bool {
+	if e.syntheticMouseDown != nil {
+		return e.syntheticMouseDown()
+	}
+	return input.SyntheticMouseDown()
+}
+
 func (e *Engine) stepNavigation(pad model.GamepadState, buttons map[string]bool, enabled, chord bool, now time.Time) uinav.Decision {
 	if e.nav == nil {
 		return uinav.Decision{}
 	}
-	controls := uinav.Controls{LeftY: pad.Axes[1], RightY: pad.Axes[3], Chord: chord}
+	controls := uinav.Controls{
+		LeftY:              pad.Axes[1],
+		RightY:             pad.Axes[3],
+		Chord:              chord,
+		SyntheticMouseDown: e.isSyntheticMouseDown(),
+	}
 	for _, button := range navigationButtons {
 		if buttons[button.name] {
 			controls.Buttons |= button.mask

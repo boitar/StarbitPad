@@ -203,7 +203,10 @@ func (o *BadgeOverlay) run() {
 		procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	})
 
-	exStyle := uintptr(wsExLayered | wsExTransparent | wsExToolWindow | wsExNoActivate | wsExTopmost)
+	// Keep WS_EX_TOPMOST alongside WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+	// (matching menu_windows.go) so keycap badges stay visible above borderless fullscreen games while
+	// remaining alpha-layered, click-through, excluded from the taskbar/Alt-Tab, and non-activating.
+	exStyle := uintptr(wsExTopmost | wsExLayered | wsExTransparent | wsExToolWindow | wsExNoActivate)
 	title, _ := syscall.UTF16PtrFromString("StarbitPad Badges")
 	hwnd, _, _ := procCreateWindowExW.Call(
 		exStyle,

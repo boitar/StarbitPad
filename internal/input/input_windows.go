@@ -100,6 +100,7 @@ func Retry() error                       { return nativeDispatcher.Retry() }
 func Flush() error                       { return nativeDispatcher.Flush() }
 func FlushWithRetries(retries int) error { return nativeDispatcher.FlushWithRetries(retries) }
 func HeldActions() []string              { return nativeDispatcher.Held() }
+func SyntheticMouseDown() bool           { return nativeDispatcher.SyntheticMouseDown() }
 func InputFailureCount() uint64          { return failedInputCount.Load() }
 
 func MoveMouse(dx, dy int) error {

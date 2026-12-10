@@ -18,9 +18,13 @@ type fakeSink struct {
 	fail      map[actionAttempt]int
 	failMoves int
 	failWheel int
+	onAction  func(action string, down bool)
 }
 
 func (s *fakeSink) SendAction(action string, down bool) error {
+	if s.onAction != nil {
+		s.onAction(action, down)
+	}
 	attempt := actionAttempt{action: action, down: down}
 	s.actions = append(s.actions, attempt)
 	if s.fail[attempt] > 0 {
@@ -220,4 +224,91 @@ func TestFlushWithRetriesIsBoundedAndReleasesOnly(t *testing.T) {
 	if !reflect.DeepEqual(sink.actions, want) {
 		t.Fatalf("unexpected release retry sequence: got %v want %v", sink.actions, want)
 	}
+}
+
+func TestDispatcherSyntheticMouseDownLifecycle(t *testing.T) {
+	t.Run("normal tap marks synthetic only during LEFTDOWN..LEFTUP", func(t *testing.T) {
+		var observed []bool
+		sink := &fakeSink{}
+		dispatcher := NewDispatcher(sink)
+		sink.onAction = func(action string, down bool) {
+			observed = append(observed, dispatcher.SyntheticMouseDown())
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("SyntheticMouseDown should start false")
+		}
+		if err := dispatcher.Tap("MOUSE_LEFT"); err != nil {
+			t.Fatalf("Tap(MOUSE_LEFT) failed: %v", err)
+		}
+		if !reflect.DeepEqual(observed, []bool{true, true}) {
+			t.Fatalf("SyntheticMouseDown during Tap = %v, want [true true]", observed)
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("SyntheticMouseDown remained true after completed Tap")
+		}
+	})
+
+	t.Run("failed press clears immediately and failed release holds until retry", func(t *testing.T) {
+		press := actionAttempt{action: "MOUSE_LEFT", down: true}
+		release := actionAttempt{action: "MOUSE_LEFT", down: false}
+		sink := &fakeSink{fail: map[actionAttempt]int{press: 1, release: 1}}
+		dispatcher := NewDispatcher(sink)
+
+		if err := dispatcher.Tap("MOUSE_LEFT"); err == nil {
+			t.Fatal("expected press failure")
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("SyntheticMouseDown leaked true after failed press")
+		}
+
+		if err := dispatcher.Tap("MOUSE_LEFT"); err == nil {
+			t.Fatal("expected release failure")
+		}
+		if !dispatcher.SyntheticMouseDown() {
+			t.Fatal("SyntheticMouseDown should stay true while synthetic LEFTDOWN awaits release")
+		}
+		if err := dispatcher.Retry(); err != nil {
+			t.Fatalf("Retry failed: %v", err)
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("SyntheticMouseDown stayed true after release retry succeeded")
+		}
+	})
+
+	t.Run("regular Apply MOUSE_LEFT is not synthetic and clears handed-off tap", func(t *testing.T) {
+		release := actionAttempt{action: "MOUSE_LEFT", down: false}
+		sink := &fakeSink{fail: map[actionAttempt]int{release: 1}}
+		dispatcher := NewDispatcher(sink)
+
+		if err := dispatcher.Send([]ActionEvent{{Action: "MOUSE_LEFT", Down: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("regular Apply MOUSE_LEFT must not set SyntheticMouseDown")
+		}
+		if err := dispatcher.Send([]ActionEvent{{Action: "MOUSE_LEFT", Down: false}}); err == nil {
+			t.Fatal("expected first release failure")
+		}
+		if err := dispatcher.Retry(); err != nil {
+			t.Fatal(err)
+		}
+
+		// Tap with failed release, then explicit Apply MOUSE_LEFT down hands ownership to user hold.
+		sink.fail[release] = 1
+		if err := dispatcher.Tap("MOUSE_LEFT"); err == nil {
+			t.Fatal("expected release failure")
+		}
+		if !dispatcher.SyntheticMouseDown() {
+			t.Fatal("expected SyntheticMouseDown true while tap release pending")
+		}
+		if err := dispatcher.Send([]ActionEvent{{Action: "MOUSE_LEFT", Down: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("explicit Apply MOUSE_LEFT down should clear SyntheticMouseDown")
+		}
+		if err := dispatcher.Flush(); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

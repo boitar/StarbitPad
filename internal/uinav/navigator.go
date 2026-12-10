@@ -35,22 +35,22 @@ const (
 )
 
 const (
-	directionButtons     = DPadUp | DPadDown | DPadLeft | DPadRight
-	samplingButtons      = LB | RB | directionButtons
-	actionButtons        = Action0 | Action1 | Action2
-	focusTolerancePx     = 6
-	selfClickTolerancePx = 2
-	selfClickWindow      = 80 * time.Millisecond
-	popupPollInterval    = 120 * time.Millisecond
-	popupHintWindow      = 2 * time.Second
+	directionButtons  = DPadUp | DPadDown | DPadLeft | DPadRight
+	samplingButtons   = LB | RB | directionButtons
+	actionButtons     = Action0 | Action1 | Action2
+	focusTolerancePx  = 6
+	popupPollInterval = 120 * time.Millisecond
+	popupProbeDelay   = 180 * time.Millisecond
+	popupProbeExpiry  = 2 * time.Second
 )
 
 type Window struct {
-	ID            uintptr
-	Client        Client
-	Cursor        Point
-	CursorVisible bool
-	MouseDown     bool
+	ID                 uintptr
+	Client             Client
+	Cursor             Point
+	CursorVisible      bool
+	MouseDown          bool
+	SyntheticMouseDown bool
 }
 
 type Desktop interface {
@@ -60,9 +60,10 @@ type Desktop interface {
 }
 
 type Controls struct {
-	Buttons       Buttons
-	Chord         bool
-	LeftY, RightY float64
+	Buttons            Buttons
+	Chord              bool
+	LeftY, RightY      float64
+	SyntheticMouseDown bool
 }
 
 type Intent struct {
@@ -96,9 +97,7 @@ type Navigator struct {
 	consumed         Buttons
 	window           Window
 	viewAt           time.Time
-	selfClickPos     Point
-	selfClickPending bool
-	selfClickUntil   time.Time
+	realMouseDown    bool
 	grid             bool
 	manualGrid       bool
 	manualArmed      bool
@@ -111,8 +110,9 @@ type Navigator struct {
 	popupPage        *Profile
 	popupSlots       [3]bool
 	popupNextAt      time.Time
-	popupHintPage    *Profile
-	popupHintEnd     time.Time
+	popupProbePage   *Profile
+	popupProbeAt     time.Time
+	popupProbeExpire time.Time
 }
 
 func NewNavigator(profiles Profiles, desktop Desktop) *Navigator {
@@ -125,28 +125,35 @@ func NewNavigator(profiles Profiles, desktop Desktop) *Navigator {
 	}
 }
 
-func (n *Navigator) HintPage(id string, now time.Time) {
+// ProbePageOnce schedules at most one delayed check for a calibrated popup page
+// (for example after an explicit quick-menu backpack action). If that single
+// probe does not confirm the page, it clears immediately and never polls again.
+func (n *Navigator) ProbePageOnce(id string, now time.Time) {
 	for index := range n.detector.profiles.Pages {
 		page := &n.detector.profiles.Pages[index]
 		if page.Calibrated && page.ID == id && page.Popup != nil {
-			n.popupHintPage = page
-			n.popupHintEnd = now.Add(popupHintWindow)
-			n.popupNextAt = time.Time{}
+			n.popupProbePage = page
+			n.popupProbeAt = now.Add(popupProbeDelay)
+			n.popupProbeExpire = now.Add(popupProbeExpiry)
 			return
 		}
 	}
+}
+
+func (n *Navigator) clearPopupProbe() {
+	n.popupProbePage = nil
+	n.popupProbeAt = time.Time{}
+	n.popupProbeExpire = time.Time{}
 }
 
 func (n *Navigator) Reset() {
 	n.resetRuntime(true)
 }
 
-func (n *Navigator) resetRuntime(clearHint bool) {
+func (n *Navigator) resetRuntime(clearProbe bool) {
 	n.window = Window{}
 	n.viewAt = time.Time{}
-	n.selfClickPos = Point{}
-	n.selfClickPending = false
-	n.selfClickUntil = time.Time{}
+	n.realMouseDown = false
 	n.grid, n.manualGrid, n.manualArmed = false, false, false
 	n.page, n.focus = nil, nil
 	n.node, n.tab = -1, -1
@@ -154,9 +161,8 @@ func (n *Navigator) resetRuntime(clearHint bool) {
 	n.popupPage = nil
 	n.popupSlots = [3]bool{}
 	n.popupNextAt = time.Time{}
-	if clearHint {
-		n.popupHintPage = nil
-		n.popupHintEnd = time.Time{}
+	if clearProbe {
+		n.clearPopupProbe()
 	}
 	n.detector.Invalidate()
 }
@@ -177,9 +183,8 @@ func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decisio
 	}
 	if !window.CursorVisible {
 		n.resetRuntime(false)
-		if n.popupHintPage != nil && now.After(n.popupHintEnd) {
-			n.popupHintPage = nil
-			n.popupHintEnd = time.Time{}
+		if n.popupProbePage != nil && now.After(n.popupProbeExpire) {
+			n.clearPopupProbe()
 		}
 		return Decision{Consumed: n.consumed}
 	}
@@ -187,26 +192,22 @@ func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decisio
 		n.resetRuntime(false)
 		edge &^= n.consumed
 	}
-	if window.MouseDown && !n.window.MouseDown {
-		if n.selfClickPending && !now.After(n.selfClickUntil) && nearPoint(window.Cursor, n.selfClickPos, selfClickTolerancePx) {
-			n.selfClickPending = false
-			n.selfClickUntil = time.Time{}
-		} else {
-			n.selfClickPending = false
-			n.selfClickUntil = time.Time{}
-			n.page, n.focus = nil, nil
-			n.node, n.tab = -1, -1
-			n.manualArmed = false
-			n.wheel = WheelAccumulator{}
-			if !n.manualGrid {
-				n.grid = false
-			}
-			n.detector.Invalidate()
-			if n.popupPage != nil {
-				n.popupNextAt = time.Time{}
-			}
+	syntheticMouseDown := window.SyntheticMouseDown || controls.SyntheticMouseDown
+	realMouseDown := window.MouseDown && !syntheticMouseDown
+	if realMouseDown {
+		n.page, n.focus = nil, nil
+		n.node, n.tab = -1, -1
+		n.manualArmed = false
+		n.wheel = WheelAccumulator{}
+		if !n.manualGrid {
+			n.grid = false
+		}
+		n.detector.Invalidate()
+		if !n.realMouseDown && n.popupPage != nil {
+			n.popupNextAt = time.Time{}
 		}
 	}
+	n.realMouseDown = realMouseDown
 	if n.focus != nil && !nearPoint(window.Cursor, *n.focus, focusTolerancePx) {
 		n.focus = nil
 	}
@@ -225,15 +226,6 @@ func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decisio
 		if decision.Move == nil && !decision.Click && !decision.Escape {
 			n.pollPopup(window, now)
 		}
-	}
-	if decision.Click {
-		pos := window.Cursor
-		if decision.Move != nil {
-			pos = *decision.Move
-		}
-		n.selfClickPos = pos
-		n.selfClickPending = true
-		n.selfClickUntil = now.Add(selfClickWindow)
 	}
 	decision.Prompts = n.buildPrompts(window)
 	decision.Grid, decision.Consumed = n.grid, n.consumed
@@ -303,15 +295,23 @@ func (n *Navigator) triggerPopupAction(decision *Decision, edge Buttons, now tim
 		return false
 	}
 	slotButtons := [3]Buttons{Action0, Action1, Action2}
-	for _, action := range n.popupPage.Popup.Actions {
+	var matched [3]*PopupAction
+	for index := range n.popupPage.Popup.Actions {
+		action := &n.popupPage.Popup.Actions[index]
 		if action.Slot < 0 || action.Slot >= len(slotButtons) {
 			continue
 		}
 		btn := slotButtons[action.Slot]
-		if edge&btn == 0 || !n.popupSlots[action.Slot] {
+		if edge&btn != 0 && n.popupSlots[action.Slot] {
+			n.consumed |= btn
+			matched[action.Slot] = action
+		}
+	}
+	for slot := range matched {
+		action := matched[slot]
+		if action == nil {
 			continue
 		}
-		n.consumed |= btn
 		point := action.Click.Resolve(decision.Window.Client)
 		decision.Move = &point
 		decision.Click = true
@@ -325,36 +325,35 @@ func (n *Navigator) triggerPopupAction(decision *Decision, edge Buttons, now tim
 }
 
 func (n *Navigator) pollPopup(window Window, now time.Time) {
-	if n.popupHintPage != nil && now.After(n.popupHintEnd) {
-		n.popupHintPage = nil
-		n.popupHintEnd = time.Time{}
+	if n.popupProbePage != nil && now.After(n.popupProbeExpire) {
+		n.clearPopupProbe()
 	}
-	target := n.popupPage
-	if target == nil {
-		target = n.popupHintPage
-	}
-	if target == nil {
-		return
-	}
-	if !n.popupNextAt.IsZero() && now.Before(n.popupNextAt) {
-		return
-	}
-	onPage, slots, ok := probePopupPage(target, n.desktop, window)
-	n.popupNextAt = now.Add(popupPollInterval)
-	if !ok {
-		n.popupPage = nil
-		n.popupSlots = [3]bool{}
-		return
-	}
-	if onPage {
-		n.popupPage = target
-		n.popupHintPage = nil
-		n.popupHintEnd = time.Time{}
+	if n.popupPage != nil {
+		if !n.popupNextAt.IsZero() && now.Before(n.popupNextAt) {
+			return
+		}
+		onPage, slots, ok := probePopupPage(n.popupPage, n.desktop, window)
+		n.popupNextAt = now.Add(popupPollInterval)
+		if !ok || !onPage {
+			n.popupPage = nil
+			n.popupSlots = [3]bool{}
+			n.popupNextAt = time.Time{}
+			return
+		}
 		n.popupSlots = slots
 		return
 	}
-	n.popupPage = nil
-	n.popupSlots = [3]bool{}
+	if n.popupProbePage == nil || now.Before(n.popupProbeAt) {
+		return
+	}
+	target := n.popupProbePage
+	n.clearPopupProbe()
+	onPage, slots, ok := probePopupPage(target, n.desktop, window)
+	if ok && onPage {
+		n.popupPage = target
+		n.popupSlots = slots
+		n.popupNextAt = now.Add(popupPollInterval)
+	}
 }
 
 func (n *Navigator) buildPrompts(window Window) []ActionPrompt {
@@ -383,6 +382,8 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 		n.grid, n.manualGrid, n.manualArmed = false, false, false
 		n.popupPage = nil
 		n.popupSlots = [3]bool{}
+		n.popupNextAt = time.Time{}
+		n.clearPopupProbe()
 		return
 	}
 	page := match.Profile
@@ -391,10 +392,9 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 		if page.ClickOnMove {
 			n.grid, n.manualGrid = false, false
 		}
+		n.clearPopupProbe()
 		if page.Popup != nil {
 			n.popupPage = page
-			n.popupHintPage = nil
-			n.popupHintEnd = time.Time{}
 			if !repeated {
 				n.popupSlots = match.PopupSlots
 				n.popupNextAt = now.Add(popupPollInterval)
@@ -402,12 +402,13 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 		} else {
 			n.popupPage = nil
 			n.popupSlots = [3]bool{}
-			n.popupHintPage = nil
-			n.popupHintEnd = time.Time{}
+			n.popupNextAt = time.Time{}
 		}
 	} else {
 		n.popupPage = nil
 		n.popupSlots = [3]bool{}
+		n.popupNextAt = time.Time{}
+		n.clearPopupProbe()
 		if n.grid && n.manualArmed {
 			page = n.manual
 		}

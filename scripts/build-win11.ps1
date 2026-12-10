@@ -36,6 +36,7 @@ function Assert-ReleaseChild($Path, $Root) {
     }
 }
 
+$sysoPath = $null
 Push-Location -LiteralPath $project
 try {
     foreach ($variable in $buildVariables.GetEnumerator()) {
@@ -61,7 +62,16 @@ try {
     Assert-NativeSuccess 'TypeScript 类型检查'
     go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.7 vet .
     Assert-NativeSuccess 'MyGo 静态检查'
-    $sysoPath = Join-Path $project 'starbitpad_windows_amd64.syso'
+    $existingSyso = @(Get-ChildItem -LiteralPath $project -Filter '*.syso' -File -Force -ErrorAction Stop)
+    if ($existingSyso.Count -gt 0) {
+        $existingNames = ($existingSyso | ForEach-Object { $_.Name }) -join ', '
+        throw "仓库根目录已存在 .syso 文件（$existingNames），拒绝覆盖或误删，请先手动处理"
+    }
+    $sysoCandidate = Join-Path $project "zz_starbitpad_winres_${PID}_$([Guid]::NewGuid().ToString('N').Substring(0, 8))_windows_amd64.syso"
+    if (Test-Path -LiteralPath $sysoCandidate) {
+        throw "临时资源目标路径已存在，拒绝覆盖：$sysoCandidate"
+    }
+    $sysoPath = $sysoCandidate
     go run (Join-Path $project 'scripts\gen_winres.go') -ico (Join-Path $project 'assets\icons\starbitpad.ico') -out $sysoPath
     Assert-NativeSuccess '生成 Windows 图标资源 (.syso)'
     bun run build -platform windows/amd64 -skip-installer
@@ -175,11 +185,23 @@ try {
     if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force }
     Get-FileHash -LiteralPath $zip -Algorithm SHA256
 } finally {
-    if ($sysoPath -and (Test-Path -LiteralPath $sysoPath)) {
-        Remove-Item -LiteralPath $sysoPath -Force -ErrorAction SilentlyContinue
+    $cleanupError = $null
+    try {
+        if ($sysoPath -and (Test-Path -LiteralPath $sysoPath)) {
+            Remove-Item -LiteralPath $sysoPath -Force -ErrorAction Stop
+            if (Test-Path -LiteralPath $sysoPath) {
+                throw "临时资源文件清理失败，文件仍残留：$sysoPath"
+            }
+        }
+    } catch {
+        $cleanupError = $_
+    } finally {
+        Pop-Location
+        foreach ($variable in $savedVariables.GetEnumerator()) {
+            [Environment]::SetEnvironmentVariable($variable.Key, $variable.Value, 'Process')
+        }
     }
-    Pop-Location
-    foreach ($variable in $savedVariables.GetEnumerator()) {
-        [Environment]::SetEnvironmentVariable($variable.Key, $variable.Value, 'Process')
+    if ($null -ne $cleanupError) {
+        throw $cleanupError
     }
 }

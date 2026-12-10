@@ -29,6 +29,7 @@ func Retry() error                                 { return nativeDispatcher.Ret
 func Flush() error                                 { return nativeDispatcher.Flush() }
 func FlushWithRetries(retries int) error           { return nativeDispatcher.FlushWithRetries(retries) }
 func HeldActions() []string                        { return nativeDispatcher.Held() }
+func SyntheticMouseDown() bool                     { return nativeDispatcher.SyntheticMouseDown() }
 func InputFailureCount() uint64                    { return 0 }
 func IsDown(int) bool                              { return false }
 func CursorVisible() bool                          { return false }

@@ -433,3 +433,277 @@ func TestBackpackDetailPopupHintsConsumeAndHideInMapper(t *testing.T) {
 		t.Fatalf("disabling mapping did not clear ActionPrompts: %+v", out.ActionPrompts)
 	}
 }
+
+func TestBackpackPopupSameFrameMultiSlotConsumesAllWithoutMapperLeak(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bagPixels := map[uinav.Point]uinav.RGB{
+		{X: 1498, Y: 38}: {229, 225, 202}, {X: 1368, Y: 43}: {229, 225, 202},
+		{X: 1886, Y: 192}: {229, 225, 202}, {X: 1886, Y: 883}: {229, 225, 202},
+		{X: 1728, Y: 42}: {53, 46, 42}, {X: 1830, Y: 42}: {68, 53, 34},
+		{X: 1574, Y: 1018}: {218, 211, 188}, {X: 1833, Y: 350}: {89, 71, 49},
+		{X: 1133, Y: 595}: {229, 225, 202}, {X: 922, Y: 365}: {229, 225, 202},
+		// All 3 action buttons visible (slots 0, 1, 2).
+		{X: 1110, Y: 712}: {53, 46, 42}, {X: 1027, Y: 705}: {253, 233, 108},
+		{X: 1116, Y: 798}: {53, 46, 42}, {X: 1033, Y: 790}: {255, 233, 118},
+		{X: 1133, Y: 881}: {53, 46, 42}, {X: 1050, Y: 874}: {253, 236, 110},
+	}
+
+	cases := []struct {
+		name    string
+		buttons map[string]bool
+	}{
+		{"west+north (X+Y)", map[string]bool{"west": true, "north": true}},
+		{"west+lt (X+LT)", map[string]bool{"west": true, "lt": true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			desktop := &mutableCursorFixture{cursor: uinav.Point{X: 1384, Y: 153}, pixels: bagPixels}
+			engine := NewEngine()
+			engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+			settings := config.Defaults()
+			// Bind all three popup slot buttons in menu layer to prove none leak into normal mapping.
+			settings.Layers["menu"]["west"] = model.Action{Key: "R", Mode: "hold"}
+			settings.Layers["menu"]["north"] = model.Action{Key: "F", Mode: "hold"}
+			settings.Layers["menu"]["lt"] = model.Action{Key: "MOUSE_RIGHT", Mode: "hold"}
+			now := time.Unix(60, 0)
+
+			// Activate backpack and populate all 3 visible popup slots.
+			out := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"dpadRight": true}}, settings, true, now)
+			if len(out.ActionPrompts) != 3 {
+				t.Fatalf("expected 3 backpack prompts, got %+v", out.ActionPrompts)
+			}
+			now = now.Add(20 * time.Millisecond)
+			engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+
+			// Press both visible popup slot buttons on the same frame.
+			now = now.Add(20 * time.Millisecond)
+			out = engine.Step(model.GamepadState{CursorVisible: true, Buttons: tc.buttons}, settings, true, now)
+			if !out.Navigation.Click || out.Navigation.Move == nil || *out.Navigation.Move != (uinav.Point{X: 1133, Y: 712}) {
+				t.Fatalf("%s did not emit single slot-0 click: nav=%+v", tc.name, out.Navigation)
+			}
+			if len(out.Events) != 0 || len(out.Pressed) != 0 {
+				t.Fatalf("%s leaked secondary button into normal mapper output: events=%+v pressed=%+v", tc.name, out.Events, out.Pressed)
+			}
+
+			// Holding the same chord on the next frame must also leak nothing.
+			now = now.Add(10 * time.Millisecond)
+			held := engine.Step(model.GamepadState{CursorVisible: true, Buttons: tc.buttons}, settings, true, now)
+			if len(held.Events) != 0 || len(held.Pressed) != 0 || held.Navigation.Click {
+				t.Fatalf("%s leaked while held: events=%+v nav=%+v", tc.name, held.Events, held.Navigation)
+			}
+		})
+	}
+}
+
+type toggleCursorFixture struct {
+	pixels        map[uinav.Point]uinav.RGB
+	cursor        uinav.Point
+	cursorVisible bool
+	captures      int
+}
+
+func (f *toggleCursorFixture) Window() uinav.Window {
+	return uinav.Window{ID: 29, Client: uinav.Client{Width: 1920, Height: 1080}, Cursor: f.cursor, CursorVisible: f.cursorVisible}
+}
+
+func (*toggleCursorFixture) OwnsCursor(window uinav.Window) bool {
+	return window.Cursor.X >= 0 && window.Cursor.X < window.Client.Width &&
+		window.Cursor.Y >= 0 && window.Cursor.Y < window.Client.Height
+}
+
+func (f *toggleCursorFixture) Sample(_ uinav.Window, points []uinav.Point) ([]uinav.RGB, bool) {
+	f.captures++
+	out := make([]uinav.RGB, len(points))
+	for i, pt := range points {
+		out[i] = f.pixels[pt]
+	}
+	return out, true
+}
+
+func TestNonBackpackRepeatedEOutputsZeroGDICaptures(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	overworldPixels := map[uinav.Point]uinav.RGB{
+		{X: 1498, Y: 38}: {80, 140, 90},
+	}
+	desktop := &toggleCursorFixture{
+		cursor:        uinav.Point{X: 960, Y: 540},
+		cursorVisible: true,
+		pixels:        overworldPixels,
+	}
+	engine := NewEngine()
+	engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+	settings := config.Defaults()
+	settings.Layers["base"]["west"] = model.Action{Key: "E", Mode: "tap"}
+	settings.Layers["menu"]["west"] = model.Action{Key: "E", Mode: "tap"}
+
+	now := time.Unix(100, 0)
+	ePresses := 0
+	// Repeatedly emit E across >2.5 seconds in a non-backpack scene (both cursor visible and hidden).
+	for cycle := range 6 {
+		desktop.cursorVisible = cycle%2 == 0
+		out := engine.Step(model.GamepadState{CursorVisible: desktop.cursorVisible, Buttons: map[string]bool{"west": true}}, settings, true, now)
+		for _, key := range out.Pressed {
+			if key == "E" {
+				ePresses++
+			}
+		}
+		if len(out.ActionPrompts) != 0 {
+			t.Fatalf("cycle %d unexpectedly emitted prompts outside backpack: %+v", cycle, out.ActionPrompts)
+		}
+		for step := 0; step < 10; step++ {
+			now = now.Add(45 * time.Millisecond)
+			idle := engine.Step(model.GamepadState{CursorVisible: desktop.cursorVisible}, settings, true, now)
+			if len(idle.ActionPrompts) != 0 {
+				t.Fatalf("cycle %d step %d emitted prompts outside backpack: %+v", cycle, step, idle.ActionPrompts)
+			}
+		}
+	}
+	if ePresses == 0 {
+		t.Fatal("test setup did not emit any E presses")
+	}
+	if desktop.captures != 0 {
+		t.Fatalf("non-backpack E presses triggered GDI captures: got %d, want 0", desktop.captures)
+	}
+}
+
+func TestQuickMenuBagActionProbesAtMostOnceOutsideBackpack(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	overworldPixels := map[uinav.Point]uinav.RGB{
+		{X: 1498, Y: 38}: {80, 140, 90},
+	}
+	desktop := &toggleCursorFixture{
+		cursor:        uinav.Point{X: 960, Y: 540},
+		cursorVisible: false,
+		pixels:        overworldPixels,
+	}
+	engine := NewEngine()
+	engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+	settings := config.Defaults()
+	now := time.Unix(200, 0)
+
+	// Open direct quick menu in overworld (hold RB >= 160ms, cursor hidden) and trigger explicit "bag" action (north).
+	engine.Step(model.GamepadState{CursorVisible: false, Buttons: map[string]bool{"rb": true}}, settings, true, now)
+	now = now.Add(200 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: false, Buttons: map[string]bool{"rb": true}}, settings, true, now)
+	now = now.Add(10 * time.Millisecond)
+	out := engine.Step(model.GamepadState{CursorVisible: false, Buttons: map[string]bool{"rb": true, "north": true}}, settings, true, now)
+	if len(out.Pressed) != 1 || out.Pressed[0] != "E" {
+		t.Fatalf("quick menu bag action did not emit E: pressed=%v", out.Pressed)
+	}
+	if desktop.captures != 0 {
+		t.Fatalf("quick menu open/trigger in overworld sampled unexpectedly: captures=%d", desktop.captures)
+	}
+	desktop.cursorVisible = true
+	now = now.Add(10 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+
+	// Advance >2.5 seconds on a non-backpack screen: must perform at most 1 single delayed probe and never keep polling.
+	for range 26 {
+		now = now.Add(100 * time.Millisecond)
+		tick := engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+		if len(tick.ActionPrompts) != 0 {
+			t.Fatalf("non-backpack screen emitted prompts after quick menu bag: %+v", tick.ActionPrompts)
+		}
+	}
+	if desktop.captures != 1 {
+		t.Fatalf("quick menu bag action outside backpack captures = %d, want 1", desktop.captures)
+	}
+}
+
+func TestMapperForwardsSyntheticMouseDownSource(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	footprints := map[uinav.Point]uinav.RGB{
+		{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 100}: {70, 91, 92},
+		{X: 180, Y: 20}: {66, 95, 91}, {X: 495, Y: 20}: {69, 93, 95},
+		{X: 1834, Y: 62}: {255, 250, 218}, {X: 1805, Y: 62}: {54, 46, 43},
+		{X: 110, Y: 62}: {244, 200, 93}, {X: 420, Y: 62}: {68, 92, 92},
+	}
+	phone := map[uinav.Point]uinav.RGB{
+		{X: 450, Y: 140}: {236, 234, 213},
+		{X: 200, Y: 922}: {65, 64, 60},
+		{X: 700, Y: 922}: {65, 64, 60},
+		{X: 450, Y: 956}: {65, 64, 60},
+	}
+	type mouseFixture struct {
+		window   uinav.Window
+		pixels   map[uinav.Point]uinav.RGB
+		captures int
+	}
+	var mf mouseFixture
+	mf.window = uinav.Window{ID: 33, Client: uinav.Client{Width: 1920, Height: 1080}, Cursor: uinav.Point{X: 99, Y: 262}, CursorVisible: true}
+	mf.pixels = footprints
+	desktop := &syntheticMouseTestDesktop{
+		win: func() uinav.Window { return mf.window },
+		sample: func(_ uinav.Window, points []uinav.Point) ([]uinav.RGB, bool) {
+			mf.captures++
+			out := make([]uinav.RGB, len(points))
+			for i, pt := range points {
+				out[i] = mf.pixels[pt]
+			}
+			return out, true
+		},
+	}
+	synthetic := false
+	engine := NewEngine()
+	engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+	engine.SetSyntheticMouseDown(func() bool { return synthetic })
+	settings := config.Defaults()
+	now := time.Unix(300, 0)
+
+	// Step down on footprints: moves & clicks 02 at (100, 349).
+	out := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"dpadDown": true}}, settings, true, now)
+	if out.Navigation.Move == nil || *out.Navigation.Move != (uinav.Point{X: 100, Y: 349}) || !out.Navigation.Click {
+		t.Fatalf("unexpected footprints move: %+v", out.Navigation)
+	}
+	mf.window.Cursor = *out.Navigation.Move
+	callsAfterFirst := mf.captures
+
+	// Synthetic MouseDown forwarded by mapper preserves footprints cache/node.
+	synthetic = true
+	mf.window.MouseDown = true
+	now = now.Add(10 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+	synthetic = false
+	mf.window.MouseDown = false
+	now = now.Add(10 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+
+	// Real MouseDown at exact same pixel 10ms later invalidates footprints cache and detects phone.
+	mf.pixels = phone
+	mf.window.MouseDown = true
+	now = now.Add(10 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+	mf.window.MouseDown = false
+	mf.window.Cursor = uinav.Point{X: 242, Y: 322}
+	now = now.Add(10 * time.Millisecond)
+	next := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"dpadRight": true}}, settings, true, now)
+	if mf.captures != callsAfterFirst+1 || next.Navigation.Move == nil || *next.Navigation.Move != (uinav.Point{X: 381, Y: 322}) {
+		t.Fatalf("real click after synthetic click did not invalidate via mapper: captures=%d (was %d) nav=%+v", mf.captures, callsAfterFirst, next.Navigation)
+	}
+}
+
+type syntheticMouseTestDesktop struct {
+	win    func() uinav.Window
+	sample func(uinav.Window, []uinav.Point) ([]uinav.RGB, bool)
+}
+
+func (d *syntheticMouseTestDesktop) Window() uinav.Window { return d.win() }
+func (*syntheticMouseTestDesktop) OwnsCursor(window uinav.Window) bool {
+	return window.Cursor.X >= 0 && window.Cursor.X < window.Client.Width &&
+		window.Cursor.Y >= 0 && window.Cursor.Y < window.Client.Height
+}
+func (d *syntheticMouseTestDesktop) Sample(w uinav.Window, pts []uinav.Point) ([]uinav.RGB, bool) {
+	return d.sample(w, pts)
+}

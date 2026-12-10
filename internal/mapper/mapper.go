@@ -2,7 +2,6 @@ package mapper
 
 import (
 	"math"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -56,28 +55,29 @@ type Output struct {
 }
 
 type Engine struct {
-	nav              *uinav.Navigator
-	previousButtons  map[string]bool
-	previousLayer    string
-	pressedAt        map[string]time.Time
-	heldActions      map[string]bool
-	pulses           map[string]keyPulse
-	consumedButtons  map[string]bool
-	wheelDue         map[string]time.Time
-	lastStep         time.Time
-	lastPauseChord   bool
-	lastOverlayChord bool
-	lastCursorChord  bool
-	menuMode         bool
-	slowMode         bool
-	altReleased      bool
-	specialPressed   map[string]bool
-	fractionX        float64
-	fractionY        float64
-	smoothX          float64
-	smoothY          float64
-	quick            *quickmenu.Machine
-	rbUsed           bool
+	nav                *uinav.Navigator
+	syntheticMouseDown func() bool
+	previousButtons    map[string]bool
+	previousLayer      string
+	pressedAt          map[string]time.Time
+	heldActions        map[string]bool
+	pulses             map[string]keyPulse
+	consumedButtons    map[string]bool
+	wheelDue           map[string]time.Time
+	lastStep           time.Time
+	lastPauseChord     bool
+	lastOverlayChord   bool
+	lastCursorChord    bool
+	menuMode           bool
+	slowMode           bool
+	altReleased        bool
+	specialPressed     map[string]bool
+	fractionX          float64
+	fractionY          float64
+	smoothX            float64
+	smoothY            float64
+	quick              *quickmenu.Machine
+	rbUsed             bool
 }
 
 func NewEngine() *Engine {
@@ -248,6 +248,9 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				}
 			} else {
 				e.addPulse(quick.Action.Key, now)
+				if e.nav != nil && quick.Action.ID == "bag" && !settings.GlobalTest && settings.AutoCursor {
+					e.nav.ProbePageOnce("backpack", now)
+				}
 			}
 		}
 		if !nav.Cursor {
@@ -312,11 +315,6 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	}
 
 	output.Events, output.Pressed, output.Released = e.diff(desired)
-	if e.nav != nil && canMap && !settings.GlobalTest && settings.AutoCursor {
-		if slices.Contains(output.Pressed, "E") {
-			e.nav.HintPage("backpack", now)
-		}
-	}
 	output.Layer, output.CursorMode, output.ToolRing = layer, effectiveCursorMode, toolRing
 	e.previousLayer = layer
 	e.previousButtons = buttons

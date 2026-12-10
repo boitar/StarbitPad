@@ -72,63 +72,149 @@ func TestExternalClickInvalidatesDebouncedTab(t *testing.T) {
 		t.Fatalf("external mouse click did not invalidate capture: calls=%d", h.desktop.calls)
 	}
 
-	// 2. Within 80ms after a synthetic click, its own MouseDown does not reset page/node;
-	// as soon as MouseDown -> !MouseDown release is observed, selfClickUntil clears immediately
-	// so a real user click right afterward (even still within 80ms) resets state normally.
+	// 2. Explicit SyntheticMouseDown preserves page/node/focus during synthetic LEFTDOWN..LEFTUP;
+	// any real user click (SyntheticMouseDown=false), even 10ms later at the exact same pixel,
+	// immediately resets navigation state and invalidates detection cache.
 	h2 := newHarness(t, footprintsPixels())
 	h2.desktop.window.Cursor = Point{99, 262}
 	assertMove(t, h2.press(DPadDown), Point{100, 349}, true) // 02 (index 2)
 	h2.desktop.window.MouseDown = true
-	h2.step(Controls{}, 20*time.Millisecond)
-	if h2.nav.page == nil || h2.nav.node != 2 {
-		t.Fatalf("synthetic MouseDown inside 80ms reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+	h2.desktop.window.SyntheticMouseDown = true
+	h2.step(Controls{}, 10*time.Millisecond)
+	if h2.nav.page == nil || h2.nav.node != 2 || h2.nav.focus == nil {
+		t.Fatalf("synthetic Window.MouseDown reset state: page=%v node=%d focus=%v", h2.nav.page, h2.nav.node, h2.nav.focus)
 	}
 	h2.desktop.window.MouseDown = false
-	h2.step(Controls{}, 20*time.Millisecond)
-	if h2.nav.page == nil || h2.nav.node != 2 {
-		t.Fatalf("synthetic MouseUp reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+	h2.desktop.window.SyntheticMouseDown = false
+	h2.step(Controls{}, 10*time.Millisecond)
+	if h2.nav.page == nil || h2.nav.node != 2 || h2.nav.focus == nil {
+		t.Fatalf("synthetic MouseUp reset state: page=%v node=%d focus=%v", h2.nav.page, h2.nav.node, h2.nav.focus)
 	}
-	// Real user click 10ms after synthetic release (total 50ms < 80ms) must still reset page and node.
+	// Controls.SyntheticMouseDown also marks an active synthetic click without resetting focus.
+	h2.desktop.window.MouseDown = true
+	h2.step(Controls{SyntheticMouseDown: true}, 5*time.Millisecond)
+	if h2.nav.page == nil || h2.nav.node != 2 || h2.nav.focus == nil {
+		t.Fatalf("Controls.SyntheticMouseDown reset state: page=%v node=%d focus=%v", h2.nav.page, h2.nav.node, h2.nav.focus)
+	}
+	h2.desktop.window.MouseDown = false
+	h2.step(Controls{}, 5*time.Millisecond)
+
+	// Real user click 10ms later at the exact same pixel (SyntheticMouseDown=false) must immediately reset.
 	h2.desktop.window.MouseDown = true
 	h2.step(Controls{}, 10*time.Millisecond)
 	h2.desktop.window.MouseDown = false
-	if h2.nav.page != nil || h2.nav.node != -1 || h2.nav.tab != -1 {
-		t.Fatalf("real user click after synthetic release did not reset state: page=%v node=%d tab=%d", h2.nav.page, h2.nav.node, h2.nav.tab)
-	}
-
-	// 3. Even if the synthetic MouseDown was too brief to observe, the 80ms guard expires cleanly.
-	h3 := newHarness(t, footprintsPixels())
-	h3.desktop.window.Cursor = Point{99, 262}
-	assertMove(t, h3.press(DPadDown), Point{100, 349}, true)
-	h3.step(Controls{}, 85*time.Millisecond)
-	h3.desktop.window.MouseDown = true
-	h3.step(Controls{}, time.Millisecond)
-	h3.desktop.window.MouseDown = false
-	if h3.nav.page != nil || h3.nav.node != -1 || h3.nav.tab != -1 {
-		t.Fatalf("real user click after 80ms window did not reset state: page=%v node=%d tab=%d", h3.nav.page, h3.nav.node, h3.nav.tab)
+	if h2.nav.page != nil || h2.nav.node != -1 || h2.nav.tab != -1 || h2.nav.focus != nil {
+		t.Fatalf("real user click after synthetic release did not reset state: page=%v node=%d tab=%d focus=%v", h2.nav.page, h2.nav.node, h2.nav.tab, h2.nav.focus)
 	}
 }
 
 func TestRealUserClickWithin30msOfSyntheticClickInvalidates500msCache(t *testing.T) {
+	t.Run("same position real single click within 10ms of synthetic click invalidates cache", func(t *testing.T) {
+		h := newHarness(t, footprintsPixels())
+		h.desktop.window.Cursor = Point{99, 262}
+		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
+		calls := h.desktop.calls
+
+		// Synthetic click completed synchronously (no synthetic MouseDown ever observed);
+		// 10ms later, real user clicks the exact same pixel (100, 349) with SyntheticMouseDown=false.
+		h.desktop.pixels = phonePixels()
+		h.desktop.window.Cursor = Point{100, 349}
+		h.desktop.window.MouseDown = true
+		h.desktop.window.SyntheticMouseDown = false
+		h.step(Controls{}, 10*time.Millisecond)
+		if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 || h.nav.focus != nil {
+			t.Fatalf("same-pixel real click within 10ms did not reset state: page=%v node=%d tab=%d focus=%v", h.nav.page, h.nav.node, h.nav.tab, h.nav.focus)
+		}
+		h.desktop.window.MouseDown = false
+		h.desktop.window.Cursor = Point{242, 322}
+		h.step(Controls{}, 10*time.Millisecond)
+
+		// Next directional press well inside 500ms cache must re-sample and detect phone, never stale footprints.
+		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
+		if h.desktop.calls != calls+1 {
+			t.Fatalf("500ms cache survived same-pixel real single click: calls=%d want %d", h.desktop.calls, calls+1)
+		}
+		assertMove(t, res, Point{381, 322}, false)
+		if h.nav.page == nil || h.nav.page.ID != "phone" {
+			t.Fatalf("new page not detected after same-pixel real click: page=%v", h.nav.page)
+		}
+	})
+
+	t.Run("same position real hold within 10ms and after synthetic handoff invalidates cache", func(t *testing.T) {
+		h := newHarness(t, footprintsPixels())
+		h.desktop.window.Cursor = Point{99, 262}
+		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
+		calls := h.desktop.calls
+
+		// 10ms later at the exact same pixel (100, 349), real user presses AND holds across multiple frames.
+		h.desktop.pixels = phonePixels()
+		h.desktop.window.Cursor = Point{100, 349}
+		h.desktop.window.MouseDown = true
+		h.desktop.window.SyntheticMouseDown = false
+		for range 5 {
+			h.step(Controls{}, 10*time.Millisecond)
+			if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 || h.nav.focus != nil {
+				t.Fatalf("same-pixel real hold kept stale navigation state: page=%v node=%d tab=%d focus=%v", h.nav.page, h.nav.node, h.nav.tab, h.nav.focus)
+			}
+		}
+		h.desktop.window.MouseDown = false
+		h.desktop.window.Cursor = Point{242, 322}
+		h.step(Controls{}, 10*time.Millisecond)
+
+		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
+		if h.desktop.calls != calls+1 {
+			t.Fatalf("500ms cache survived same-pixel real hold: calls=%d want %d", h.desktop.calls, calls+1)
+		}
+		assertMove(t, res, Point{381, 322}, false)
+		if h.nav.page == nil || h.nav.page.ID != "phone" {
+			t.Fatalf("new page not detected after same-pixel real hold: page=%v", h.nav.page)
+		}
+
+		// Also verify direct transition from synthetic MouseDown=true -> real user hold (SyntheticMouseDown=false)
+		// without an intervening MouseDown=false frame still triggers reset + Invalidate().
+		h2 := newHarness(t, footprintsPixels())
+		h2.desktop.window.Cursor = Point{99, 262}
+		assertMove(t, h2.press(DPadDown), Point{100, 349}, true)
+		calls2 := h2.desktop.calls
+		h2.desktop.window.MouseDown = true
+		h2.desktop.window.SyntheticMouseDown = true
+		h2.step(Controls{}, 10*time.Millisecond)
+		if h2.nav.page == nil || h2.nav.node != 2 {
+			t.Fatalf("pure synthetic click reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+		}
+		// Synthetic injection ends while real user holds down at the exact same pixel.
+		h2.desktop.pixels = phonePixels()
+		h2.desktop.window.SyntheticMouseDown = false
+		h2.step(Controls{}, 10*time.Millisecond)
+		if h2.nav.page != nil || h2.nav.node != -1 || h2.nav.tab != -1 || h2.nav.focus != nil {
+			t.Fatalf("real hold after synthetic handoff did not reset state: page=%v node=%d tab=%d focus=%v", h2.nav.page, h2.nav.node, h2.nav.tab, h2.nav.focus)
+		}
+		h2.desktop.window.MouseDown = false
+		h2.desktop.window.Cursor = Point{242, 322}
+		h2.step(Controls{}, 10*time.Millisecond)
+		res2 := h2.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
+		if h2.desktop.calls != calls2+1 {
+			t.Fatalf("500ms cache survived synthetic-to-real hold handoff: calls=%d want %d", h2.desktop.calls, calls2+1)
+		}
+		assertMove(t, res2, Point{381, 322}, false)
+	})
+
 	t.Run("different position within 30ms invalidates cache and detects new page", func(t *testing.T) {
 		h := newHarness(t, footprintsPixels())
 		h.desktop.window.Cursor = Point{99, 262}
 		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
 		calls := h.desktop.calls
 
-		// 30ms later (well inside 80ms selfClickWindow and 500ms directional cache),
-		// real user clicks elsewhere (>2px away) and switches page to phone.
 		h.desktop.window.Cursor = Point{520, 486}
 		h.desktop.pixels = phonePixels()
 		h.desktop.window.MouseDown = true
 		h.step(Controls{}, 30*time.Millisecond)
 		if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 {
-			t.Fatalf("displaced user click inside 80ms did not reset state: page=%v node=%d tab=%d", h.nav.page, h.nav.node, h.nav.tab)
+			t.Fatalf("displaced user click did not reset state: page=%v node=%d tab=%d", h.nav.page, h.nav.node, h.nav.tab)
 		}
 		h.desktop.window.MouseDown = false
 		h.step(Controls{}, 10*time.Millisecond)
 
-		// Pressing a different direction within 500ms must re-sample instead of reusing footprints cache.
 		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
 		if h.desktop.calls != calls+1 {
 			t.Fatalf("500ms cache survived displaced user click: calls=%d want %d", h.desktop.calls, calls+1)
@@ -136,44 +222,6 @@ func TestRealUserClickWithin30msOfSyntheticClickInvalidates500msCache(t *testing
 		assertMove(t, res, Point{659, 486}, false) // phone star-bay node
 		if h.nav.page == nil || h.nav.page.ID != "phone" {
 			t.Fatalf("new page not detected after displaced click: page=%v", h.nav.page)
-		}
-	})
-
-	t.Run("second click within 30ms at same position invalidates cache and detects new page", func(t *testing.T) {
-		h := newHarness(t, footprintsPixels())
-		h.desktop.window.Cursor = Point{99, 262}
-		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
-		calls := h.desktop.calls
-
-		// First MouseDown at exact selfClickPos (within 2px) is consumed as the synthetic click.
-		h.desktop.window.Cursor = Point{101, 350} // sqrt(2) <= 2px
-		h.desktop.window.MouseDown = true
-		h.step(Controls{}, 10*time.Millisecond)
-		if h.nav.page == nil || h.nav.node != 2 {
-			t.Fatalf("synthetic MouseDown within 2px unexpectedly reset state: page=%v node=%d", h.nav.page, h.nav.node)
-		}
-		h.desktop.window.MouseDown = false
-		h.step(Controls{}, 10*time.Millisecond)
-
-		// Second click 10ms later (total 30ms < 80ms) at the exact same position must be treated as real user input.
-		h.desktop.pixels = phonePixels()
-		h.desktop.window.MouseDown = true
-		h.step(Controls{}, 10*time.Millisecond)
-		if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 {
-			t.Fatalf("second click within 30ms did not reset state: page=%v node=%d tab=%d", h.nav.page, h.nav.node, h.nav.tab)
-		}
-		h.desktop.window.MouseDown = false
-		h.desktop.window.Cursor = Point{242, 322}
-		h.step(Controls{}, 10*time.Millisecond)
-
-		// Next directional press within 500ms must re-sample and detect phone.
-		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
-		if h.desktop.calls != calls+1 {
-			t.Fatalf("500ms cache survived second user click: calls=%d want %d", h.desktop.calls, calls+1)
-		}
-		assertMove(t, res, Point{381, 322}, false)
-		if h.nav.page == nil || h.nav.page.ID != "phone" {
-			t.Fatalf("new page not detected after second click: page=%v", h.nav.page)
 		}
 	})
 }
@@ -238,10 +286,10 @@ func TestPhoneDirectDPadWithoutViewAndAcceptTolerance(t *testing.T) {
 	}
 	assertMove(t, first, Point{659, 486}, false) // snaps to nearest node star-bay
 	// Walk down into Dock and across Dock icons.
-	assertMove(t, h.press(DPadDown), Point{659, 650}, false)  // street
-	assertMove(t, h.press(DPadDown), Point{658, 922}, false)  // exit (Dock)
-	assertMove(t, h.press(DPadLeft), Point{554, 922}, false)  // mail (Dock)
-	assertMove(t, h.press(DPadUp), Point{520, 650}, false)    // notes
+	assertMove(t, h.press(DPadDown), Point{659, 650}, false) // street
+	assertMove(t, h.press(DPadDown), Point{658, 922}, false) // exit (Dock)
+	assertMove(t, h.press(DPadLeft), Point{554, 922}, false) // mail (Dock)
+	assertMove(t, h.press(DPadUp), Point{520, 650}, false)   // notes
 
 	// Cursor drifted within 6px (5px hypotenuse: dx=3, dy=4) must still confirm click via Accept.
 	h.desktop.window.Cursor = Point{523, 654}
@@ -277,8 +325,10 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 	h.desktop.window.Client.Origin = Point{-100, 200}
 	simSelfClick := func() {
 		h.desktop.window.MouseDown = true
+		h.desktop.window.SyntheticMouseDown = true
 		h.step(Controls{}, 16*time.Millisecond)
 		h.desktop.window.MouseDown = false
+		h.desktop.window.SyntheticMouseDown = false
 		h.step(Controls{}, 32*time.Millisecond)
 	}
 
@@ -381,8 +431,10 @@ func TestStarVoyageBannersTabsNodesScrollAndSafeGacha(t *testing.T) {
 	}
 	simSelfClick := func() {
 		h.desktop.window.MouseDown = true
+		h.desktop.window.SyntheticMouseDown = true
 		h.step(Controls{}, 16*time.Millisecond)
 		h.desktop.window.MouseDown = false
+		h.desktop.window.SyntheticMouseDown = false
 		h.step(Controls{}, 32*time.Millisecond)
 	}
 
@@ -696,8 +748,10 @@ func TestRapidRepeatedGesturesWithinDebounceWindow(t *testing.T) {
 		h.desktop.window.Cursor = Point{99, 262} // 01
 		simSelfClickGap := func(button Buttons) Decision {
 			h.desktop.window.MouseDown = true
+			h.desktop.window.SyntheticMouseDown = true
 			h.step(Controls{}, 15*time.Millisecond)
 			h.desktop.window.MouseDown = false
+			h.desktop.window.SyntheticMouseDown = false
 			h.step(Controls{}, 15*time.Millisecond)
 			return h.step(Controls{Buttons: button}, 30*time.Millisecond) // total 60ms since last press
 		}
@@ -770,7 +824,7 @@ func TestEmotesGridNavigationAcceptAndLeftStickScroll(t *testing.T) {
 	if !first.Grid {
 		t.Fatalf("emotes D-pad did not auto-activate grid: %+v", first)
 	}
-	assertMove(t, first, Point{1478, 205}, false) // r1c2 (1920-442, 205)
+	assertMove(t, first, Point{1478, 205}, false)                                      // r1c2 (1920-442, 205)
 	assertMove(t, pressAfter(DPadRight, 60*time.Millisecond), Point{1644, 205}, false) // r1c3 (1920-276, 205)
 	assertMove(t, pressAfter(DPadRight, 60*time.Millisecond), Point{1809, 205}, false) // r1c4 (1920-111, 205)
 	// Right boundary stops cleanly without clicking.
@@ -832,7 +886,7 @@ func TestBackpackNavigationTabsScrollAndPopupActionButtons(t *testing.T) {
 	if !first.Grid || len(first.Prompts) != 0 {
 		t.Fatalf("backpack DPadRight = %+v, want Grid=true and 0 prompts", first)
 	}
-	assertMove(t, first, Point{1486, 153}, false)         // r1c2 (1920-434, 153)
+	assertMove(t, first, Point{1486, 153}, false)              // r1c2 (1920-434, 153)
 	assertMove(t, h.press(DPadRight), Point{1592, 153}, false) // r1c3 (1920-328, 153)
 	assertMove(t, h.press(DPadRight), Point{1697, 153}, false) // r1c4 (1920-223, 153)
 	assertMove(t, h.press(DPadDown), Point{1697, 255}, false)  // r2c4
@@ -944,7 +998,63 @@ func TestBackpackNavigationTabsScrollAndPopupActionButtons(t *testing.T) {
 		}
 	})
 
-	// 4. Focus loss, mapping disabled, or leaving backpack immediately clears prompts with 0 further captures.
+	// 4. Same-frame multi-slot rising edges consume all visible pressed slots and fire only the highest priority slot (0 > 1 > 2).
+	t.Run("same frame multiple visible popup slots consume all and click highest priority", func(t *testing.T) {
+		cases := []struct {
+			name         string
+			visibleSlots []int
+			press        Buttons
+			wantConsumed Buttons
+			wantClick    Point
+		}{
+			{"X+Y both visible clicks slot 0", []int{0, 1}, Action0 | Action1, Action0 | Action1, Point{1133, 712}},
+			{"X+LT both visible clicks slot 0", []int{0, 1, 2}, Action0 | Action2, Action0 | Action2, Point{1133, 712}},
+			{"Y+LT both visible clicks slot 1", []int{0, 1, 2}, Action1 | Action2, Action1 | Action2, Point{1139, 798}},
+			{"X+Y+LT all visible clicks slot 0", []int{0, 1, 2}, Action0 | Action1 | Action2, Action0 | Action1 | Action2, Point{1133, 712}},
+			{"X visible + LT invisible consumes only X", []int{0, 1}, Action0 | Action2, Action0, Point{1133, 712}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				ph := newHarness(t, backpackPixels(0, true, tc.visibleSlots...))
+				ph.desktop.window.Cursor = Point{1384, 153}
+				if dec := ph.press(DPadRight); len(dec.Prompts) != len(tc.visibleSlots) {
+					t.Fatalf("initial prompts = %+v, want %d", dec.Prompts, len(tc.visibleSlots))
+				}
+				ph.step(Controls{}, 10*time.Millisecond)
+				got := ph.step(Controls{Buttons: tc.press}, 10*time.Millisecond)
+				assertMove(t, got, tc.wantClick, true)
+				if got.Consumed&actionButtons != tc.wantConsumed {
+					t.Fatalf("Consumed action bits = %#x, want %#x (full=%#x)", got.Consumed&actionButtons, tc.wantConsumed, got.Consumed)
+				}
+				// Holding the same multi-button chord on the next frame must keep every consumed bit suppressed.
+				held := ph.step(Controls{Buttons: tc.press}, 10*time.Millisecond)
+				if held.Consumed&actionButtons != tc.wantConsumed {
+					t.Fatalf("held Consumed action bits = %#x, want %#x", held.Consumed&actionButtons, tc.wantConsumed)
+				}
+			})
+		}
+
+		// Verify priority (slot 0 > slot 1 > slot 2) even if Popup.Actions is stored out of slot order.
+		profiles := defaults(t)
+		for i := range profiles.Pages {
+			if profiles.Pages[i].ID == "backpack" && profiles.Pages[i].Popup != nil {
+				actions := profiles.Pages[i].Popup.Actions
+				profiles.Pages[i].Popup.Actions = []PopupAction{actions[2], actions[1], actions[0]}
+			}
+		}
+		desktop := fixture(backpackPixels(0, true, 0, 1, 2))
+		desktop.window.Cursor = Point{1384, 153}
+		ph := &navHarness{NewNavigator(profiles, desktop), desktop, time.Unix(1, 0)}
+		ph.press(DPadRight)
+		ph.step(Controls{}, 10*time.Millisecond)
+		got := ph.step(Controls{Buttons: Action0 | Action1 | Action2}, 10*time.Millisecond)
+		assertMove(t, got, Point{1133, 712}, true)
+		if got.Consumed&(Action0|Action1|Action2) != (Action0 | Action1 | Action2) {
+			t.Fatalf("out-of-order actions failed to consume all slots: %#x", got.Consumed)
+		}
+	})
+
+	// 5. Focus loss, mapping disabled, or leaving backpack immediately clears prompts with 0 further captures.
 	t.Run("hide immediately on close, focus loss, or mapping disabled", func(t *testing.T) {
 		ph := newHarness(t, backpackPixels(0, true, 0, 1, 2))
 		ph.desktop.window.Cursor = Point{1384, 153}
@@ -974,6 +1084,47 @@ func TestBackpackNavigationTabsScrollAndPopupActionButtons(t *testing.T) {
 		}
 		if ph.desktop.calls != callsAfterLeave {
 			t.Fatalf("continued polling outside backpack: calls=%d want %d", ph.desktop.calls, callsAfterLeave)
+		}
+	})
+
+	// 6. ProbePageOnce performs at most 1 delayed probe on non-backpack screens (zero continuous polling),
+	//    and activates normal tracking only when backpack is actually confirmed.
+	t.Run("one-shot probe never loops outside backpack", func(t *testing.T) {
+		overworld := map[Point]RGB{{1498, 38}: {80, 140, 90}}
+		ph := newHarness(t, overworld)
+		ph.nav.ProbePageOnce("backpack", ph.now)
+		// Before delay expires: 0 captures.
+		ph.step(Controls{}, 100*time.Millisecond)
+		if ph.desktop.calls != 0 {
+			t.Fatalf("ProbePageOnce sampled early: calls=%d want 0", ph.desktop.calls)
+		}
+		// At delay: exactly 1 probe, misses backpack, clears immediately.
+		ph.step(Controls{}, 100*time.Millisecond)
+		if ph.desktop.calls != 1 {
+			t.Fatalf("ProbePageOnce expected 1 probe, got %d", ph.desktop.calls)
+		}
+		// Over the next 2.5 seconds: 0 additional captures.
+		for range 25 {
+			if dec := ph.step(Controls{}, 100*time.Millisecond); len(dec.Prompts) != 0 {
+				t.Fatalf("missed one-shot probe emitted prompts: %+v", dec.Prompts)
+			}
+		}
+		if ph.desktop.calls != 1 {
+			t.Fatalf("missed one-shot probe continued polling: calls=%d want 1", ph.desktop.calls)
+		}
+
+		// When backpack actually opens, the single delayed probe confirms it and exposes prompts.
+		ph2 := newHarness(t, backpackPixels(0, true, 0, 1))
+		ph2.desktop.window.CursorVisible = false
+		ph2.nav.ProbePageOnce("backpack", ph2.now)
+		ph2.step(Controls{}, 100*time.Millisecond)
+		if ph2.desktop.calls != 0 {
+			t.Fatalf("ProbePageOnce sampled while cursor hidden: calls=%d", ph2.desktop.calls)
+		}
+		ph2.desktop.window.CursorVisible = true
+		dec := ph2.step(Controls{}, 100*time.Millisecond)
+		if ph2.desktop.calls != 1 || len(dec.Prompts) != 2 {
+			t.Fatalf("ProbePageOnce on backpack = (calls=%d prompts=%+v), want (1, 2 prompts)", ph2.desktop.calls, dec.Prompts)
 		}
 	})
 }

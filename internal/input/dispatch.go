@@ -4,6 +4,9 @@ import (
 	"errors"
 	"sort"
 	"sync"
+	"sync/atomic"
+
+	"example.com/petit-planet-suite/internal/config"
 )
 
 type ActionEvent struct {
@@ -29,10 +32,22 @@ func sameProcessID(foreground, current uint32) bool {
 }
 
 type Dispatcher struct {
-	mu      sync.Mutex
-	sink    Sink
-	held    map[string]bool
-	pending map[string]bool
+	mu                sync.Mutex
+	sink              Sink
+	held              map[string]bool
+	pending           map[string]bool
+	syntheticLeftHeld bool
+	syntheticLeftDown atomic.Int32
+}
+
+func isLeftMouseAction(action string) bool {
+	return config.CanonicalAction(action) == "MOUSE_LEFT"
+}
+
+// SyntheticMouseDown reports whether this dispatcher currently has a synthetic
+// Tap("MOUSE_LEFT") injection in flight between LEFTDOWN and LEFTUP.
+func (d *Dispatcher) SyntheticMouseDown() bool {
+	return d.syntheticLeftDown.Load() > 0
 }
 
 const maxFlushRetries = 8
@@ -52,10 +67,20 @@ func (d *Dispatcher) Tap(action string) error {
 	if d.sink == nil {
 		return errors.New("input action sender is unavailable")
 	}
+	isLeft := isLeftMouseAction(action)
+	if isLeft {
+		d.syntheticLeftDown.Add(1)
+	}
 	if err := d.sink.SendAction(action, true); err != nil {
+		if isLeft {
+			d.syntheticLeftDown.Add(-1)
+		}
 		return err
 	}
 	d.held[action] = true
+	if isLeft {
+		d.syntheticLeftHeld = true
+	}
 	return d.apply(action, false)
 }
 
@@ -74,6 +99,10 @@ func (d *Dispatcher) Apply(frame Frame) error {
 		}
 		if d.held[event.Action] == event.Down {
 			delete(d.pending, event.Action)
+			if event.Down && d.syntheticLeftHeld && isLeftMouseAction(event.Action) {
+				d.syntheticLeftHeld = false
+				d.syntheticLeftDown.Add(-1)
+			}
 		} else {
 			d.pending[event.Action] = event.Down
 		}
@@ -208,6 +237,10 @@ func (d *Dispatcher) apply(action string, down bool) error {
 		d.held[action] = true
 	} else {
 		delete(d.held, action)
+		if d.syntheticLeftHeld && isLeftMouseAction(action) {
+			d.syntheticLeftHeld = false
+			d.syntheticLeftDown.Add(-1)
+		}
 	}
 	delete(d.pending, action)
 	return nil
