@@ -280,6 +280,15 @@ func TestDispatcherSyntheticMouseDownLifecycle(t *testing.T) {
 		sink := &fakeSink{fail: map[actionAttempt]int{release: 1}}
 		dispatcher := NewDispatcher(sink)
 
+		var regularObserved []bool
+		sink.onAction = func(action string, down bool) {
+			got := dispatcher.SyntheticMouseDown()
+			if got {
+				t.Errorf("regular Apply(%q, down=%t) had SyntheticMouseDown=true during SendAction", action, down)
+			}
+			regularObserved = append(regularObserved, got)
+		}
+
 		if err := dispatcher.Send([]ActionEvent{{Action: "MOUSE_LEFT", Down: true}}); err != nil {
 			t.Fatal(err)
 		}
@@ -289,11 +298,21 @@ func TestDispatcherSyntheticMouseDownLifecycle(t *testing.T) {
 		if err := dispatcher.Send([]ActionEvent{{Action: "MOUSE_LEFT", Down: false}}); err == nil {
 			t.Fatal("expected first release failure")
 		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("regular Apply MOUSE_LEFT failed release must not set SyntheticMouseDown")
+		}
 		if err := dispatcher.Retry(); err != nil {
 			t.Fatal(err)
 		}
+		if dispatcher.SyntheticMouseDown() {
+			t.Fatal("regular Apply MOUSE_LEFT retry release must not set SyntheticMouseDown")
+		}
+		if !reflect.DeepEqual(regularObserved, []bool{false, false, false}) {
+			t.Fatalf("SyntheticMouseDown during regular Apply/Retry = %v, want [false false false]", regularObserved)
+		}
 
 		// Tap with failed release, then explicit Apply MOUSE_LEFT down hands ownership to user hold.
+		sink.onAction = nil
 		sink.fail[release] = 1
 		if err := dispatcher.Tap("MOUSE_LEFT"); err == nil {
 			t.Fatal("expected release failure")
@@ -307,8 +326,19 @@ func TestDispatcherSyntheticMouseDownLifecycle(t *testing.T) {
 		if dispatcher.SyntheticMouseDown() {
 			t.Fatal("explicit Apply MOUSE_LEFT down should clear SyntheticMouseDown")
 		}
+		var flushObserved []bool
+		sink.onAction = func(action string, down bool) {
+			got := dispatcher.SyntheticMouseDown()
+			if got {
+				t.Errorf("handed-off Flush(%q, down=%t) had SyntheticMouseDown=true during SendAction", action, down)
+			}
+			flushObserved = append(flushObserved, got)
+		}
 		if err := dispatcher.Flush(); err != nil {
 			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(flushObserved, []bool{false}) {
+			t.Fatalf("SyntheticMouseDown during handed-off Flush = %v, want [false]", flushObserved)
 		}
 	})
 }
