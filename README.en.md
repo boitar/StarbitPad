@@ -1,4 +1,4 @@
-# PetitPad
+# StarbitPad
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md)
 
@@ -10,11 +10,11 @@ An open-source Windows controller mapper and quick-menu overlay for ***Petit Pla
 
 ---
 
-## Why PetitPad
+## Why StarbitPad
 
 *Petit Planet* on Windows does not yet offer native controller support, and because the game launches elevated (Administrator), standard desktop mappers such as non-elevated Steam Input often fail silently to reach the game window.
 
-PetitPad brings full controller support, natural camera tuning, automatic menu cursor handling, an in-game HUD, and a centered quick-menu overlay together in one lightweight portable Windows app — ready to play with whichever controller you already own.
+StarbitPad brings full controller support, natural camera tuning, automatic menu cursor handling, console-style native menu navigation, an in-game HUD, and a centered quick-menu overlay together in one lightweight portable Windows app — ready to play with whichever controller you already own.
 
 ---
 
@@ -26,8 +26,13 @@ PetitPad brings full controller support, natural camera tuning, automatic menu c
   Naturally mirrors the game's built-in `LB` Tool Wheel: tap `RB` for Emotes, or hold `RB` to open a non-activating transparent overlay right over the game:
   - **8-Sector Radial Wheel**: Flick the right stick and release to open Events, Starlight Call, Star Cove, Bag, Planet Building, Lomi's Footprints, Camera, or Return Home — plus a compact quick-action dock underneath.
   - **Direct Button Pad**: Zero stick aiming. Hold `RB` and press a D-Pad or face button directly for instant access.
-- **Resolution-Independent Screen-Point Actions ("Return Home")**
-  For mouse-only UI buttons that have no keyboard shortcut (such as "Return Home" when visiting a neighbor's planet), calibrate the button position once in the Overlay tab. PetitPad stores its normalized window ratio (working across 1080p, 1440p, 4K, and windowed mode) and clicks it cleanly on demand.
+- **Native Console-Style Menu Navigation (6 Calibrated Screens)**
+  Zero extra dependencies, built-in resolution-aware anchors for **Settings, Shop, Events, Lomi's Footprints, Phone, and Top-Right HUD** (with optional external `ui-nav.json` override):
+  - Switch sub-tabs bidirectionally with `LB / RB` across Settings, Shop, Events, and Lomi's Footprints (Permanent / Daily);
+  - Snap cleanly across Phone apps & dock, Event cards, and Footprints categories with the D-Pad;
+  - Scroll long lists and Phone pages smoothly with the Left Stick in cursor mode.
+- **Out-of-the-Box "Return Home" Screen-Point Action**
+  Pre-calibrated for the mouse-only "Return Home" button when visiting neighbors' planets (scales cleanly across 1080p, 1440p, 4K, and windowed mode), with a one-click 4-second recalibration option anytime in the Overlay tab.
 - **Smart Cursor Detection Without Breaking the Tool Wheel**
   Automatically switches the right stick to a separately tuned cursor speed whenever an in-game cursor appears, and snaps straight back to camera control when menus close. Holding `LB` for the Tool Wheel stays exempt so quick stick-flick tool selection keeps working smoothly, and tapping `R3` toggles cursor mode anytime.
 - **Cozy 8-Bit Starlight Pixel UI & Chiptune Audio**
@@ -43,11 +48,11 @@ PetitPad brings full controller support, natural camera tuning, automatic menu c
 
 ## Default Controls
 
-Every button and quick-menu slot can be remapped visually inside PetitPad. On-screen prompts automatically display Xbox, PlayStation, or Switch glyphs to match your controller.
+Every button and quick-menu slot can be remapped visually inside StarbitPad. On-screen prompts automatically display Xbox, PlayStation, or Switch glyphs to match your controller.
 
 | Controller Input (Xbox Layout) | In-Game Action | Notes |
 | :--- | :--- | :--- |
-| Left Stick | Move | Maps to `W / A / S / D` |
+| Left Stick | Move / Menu Scroll | `W / A / S / D` in world; smooth mouse wheel in menus |
 | Right Stick | Camera / Menu Cursor | Auto-switches when cursor is visible |
 | `A` | Vault / Confirm | Acts as Left Click in cursor mode |
 | `B` | Back / Close | Maps to `Esc` |
@@ -55,21 +60,21 @@ Every button and quick-menu slot can be remapped visually inside PetitPad. On-sc
 | `Y` | Bag | Maps to `E` |
 | `RT` | Use Held Tool / Click | Left Mouse Button |
 | `LT` | Sprint / Toggle Sprint | Right Mouse Button |
-| `LB` | Tool Wheel | Hold to open, flick stick & release |
-| `RB` (Tap) | Emotes | Maps to `Q` |
+| `LB` | Tool Wheel / Prev Tab | Hold in world for Tool Wheel; previous sub-tab in menus |
+| `RB` (Tap) | Emotes / Next Tab | `Q` in world; next sub-tab in menus |
 | `RB` (Hold) | Quick-Menu Overlay | Radial Wheel or Direct Button Pad |
-| `L3` | Slow Walk | Maps to `LeftCtrl` |
+| `L3` | Toggle Slow Walk | Sends clean `LeftCtrl` tap |
 | `R3` (Tap) | Toggle Cursor Mode | Manually show/hide pointer |
-| D-Pad | Pocket Meal / Map / Notes / Camera | Maps to `Z / M / J / C` |
+| D-Pad | Pocket Meal / Map / Notes / Camera | `Z / M / J / C` in world; snap navigation in menus |
 | `View + LB` / `F9` | Toggle Corner HUD | Show or hide on-screen hint bar |
 
 ---
 
 ## Quick Start
 
-1. Download the latest portable archive from [Releases](https://github.com/boitar/PetitPad/releases) and extract it anywhere.
+1. Download the latest portable archive from [Releases](https://github.com/boitar/StarbitPad/releases) and extract it anywhere.
 2. Connect your controller (wired or Bluetooth), launch the app, and accept the Windows elevation prompt (required only so standard input reaches the elevated game window).
-3. Switch back into *Petit Planet* and play. To enable one-press "Return Home" in the Quick Menu, visit a neighbor's planet once, open the **Overlay** tab, click **Calibrate Position**, and hover your mouse over the Return Home button during the 4-second countdown.
+3. Switch back into *Petit Planet* and play. "Return Home" in the Quick Menu works out of the box, and you can recalibrate it anytime in 4 seconds from the **Overlay** tab if needed.
 
 ---
 
@@ -79,14 +84,12 @@ Requirements: Windows 10 / 11 (x64), Go 1.24+, Bun (or Node.js), and WebView2 Ru
 
 ```powershell
 # 1. Build frontend assets
-cd frontend
 bun install
 bun run build
-cd ..
 
 # 2. Build zero-CGO Windows binary
 $env:CGO_ENABLED = "0"
-go build -ldflags="-H windowsgui -s -w" -o dist\PetitPad.exe .
+go build -ldflags="-H windowsgui -s -w" -o dist\StarbitPad.exe .
 ```
 
 Place the matching x64 `SDL3.dll` alongside the compiled executable.
@@ -95,8 +98,8 @@ Place the matching x64 `SDL3.dll` alongside the compiled executable.
 
 ## Safety & Disclaimer
 
-- PetitPad relies strictly on standard Windows input APIs (`SendInput`) and non-activating transparent top-most windows. It does not read or modify game memory, inject DLLs, or alter game files.
-- PetitPad is an independent, fan-made open-source project and is not affiliated with or endorsed by HoYoverse or *Petit Planet*.
+- StarbitPad relies strictly on standard Windows input APIs (`SendInput`), non-activating transparent top-most windows, and lightweight read-only screen anchor sampling. It does not read or modify game memory, inject DLLs, or alter game files.
+- StarbitPad is an independent, fan-made open-source project and is not affiliated with or endorsed by HoYoverse or *Petit Planet*.
 
 ---
 
