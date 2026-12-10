@@ -1,6 +1,6 @@
-星布谷地手柄助手 v2 · Windows 11 x64
+StarbitPad（星布谷地手柄助手）· Windows 11 x64
 
-将整个文件夹解压到可写的位置，再双击「星布谷地手柄助手.exe」。
+将整个文件夹解压到可写的位置，再双击「StarbitPad.exe」。
 请把 SDL3.dll 和 libusb-1.0.dll 与程序放在同一目录。
 界面使用系统的 Microsoft Edge WebView2 运行时。
 主界面显示系统返回的手柄名称。接入第二只手柄时，可在设备列表中切换。
@@ -34,7 +34,7 @@ Switch 2 Pro 的 USB 接入需要 Windows 已为设备暴露 HID 和 WinUSB 接�
 悬浮窗面向普通窗口及无边框窗口模式，显示效果取决于桌面合成环境。
 
 只读诊断（PowerShell）
-    .\星布谷地手柄助手.exe --diagnose "$PWD\diagnose.json"
+    .\StarbitPad.exe --diagnose "$PWD\diagnose.json"
 报告包含可用设备、约两秒内的真实按键、摇杆及扳机采样、USB 接口探测和蓝牙扫描状态。
 诊断模式不打开界面、不申请提权，也不发送键盘或鼠标输入。
 

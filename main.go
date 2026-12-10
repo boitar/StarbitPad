@@ -709,7 +709,7 @@ func (c *Controller) showMain() {
 }
 
 func (c *Controller) createWindows() {
-	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#11141D", StateKey: "main"})
+	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "StarbitPad · 星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#11141D", StateKey: "main"})
 	c.hud = mygo.NewWindow(mygo.WindowOptions{Title: "操作提示", URL: "/?mode=hud", Width: 640, Height: 120, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.menu = mygo.NewWindow(mygo.WindowOptions{Title: "星海快捷菜单", URL: "/?mode=menu", Width: 1920, Height: 1080, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.main.OnClose(func(event *mygo.CloseEvent) {
@@ -729,7 +729,7 @@ func (c *Controller) createWindows() {
 		c.releaseLocked()
 		c.engineMu.Unlock()
 	})
-	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "petit-planet-helper", Icon: icon, ToolTip: "星布谷地手柄助手"})
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "starbitpad", Icon: icon, ToolTip: "StarbitPad · 星布谷地手柄助手"})
 	if err != nil {
 		c.setError(fmt.Errorf("托盘不可用：%w", err))
 		return
@@ -755,7 +755,7 @@ func (c *Controller) createWindows() {
 func startApplication(diagnosePath string, noElevate bool) error {
 	c := &Controller{settings: config.Defaults(), engine: mapper.NewEngine(), stopped: make(chan struct{}), workerDone: make(chan struct{})}
 	mygo.Bind(c)
-	mygo.App.SetName("星布谷地手柄助手")
+	mygo.App.SetName("StarbitPad")
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { c.stop() })
 	var diagnostic chan error

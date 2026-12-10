@@ -320,7 +320,7 @@ function renderPixelSceneSvg(): string {
 
 function mountApp() {
   document.documentElement.dataset.theme = theme;
-  document.title = "星布谷地 · 手柄助手";
+  document.title = "StarbitPad · 星布谷地手柄助手";
 
   if (isHudRoute) {
     document.body.classList.add("hud-page");
@@ -1645,7 +1645,7 @@ function bindEvents() {
         const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = "petit-planet-config.json";
+        link.download = "starbitpad-config.json";
         link.click();
         URL.revokeObjectURL(url);
       });

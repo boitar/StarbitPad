@@ -1,8 +1,8 @@
 import { defineConfig } from "mygo-cli";
 
 export default defineConfig({
-  name: "PetitPlanetSuite",
-  identifier: "com.example.petitplanetsuite",
+  name: "StarbitPad",
+  identifier: "com.boitar.starbitpad",
   version: "2.0.0",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.
@@ -12,5 +12,5 @@ export default defineConfig({
   frontendDist: "dist",
   bindings: "src/mygo.ts",
   out: "build",
-  windows: { displayName: "星布谷地手柄助手" },
+  windows: { displayName: "StarbitPad" },
 });

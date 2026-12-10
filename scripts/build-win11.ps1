@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$Tools = 'E:\gua\.tools',
     [string]$Release,
@@ -53,7 +53,7 @@ try {
     }
     bun install --frozen-lockfile
     Assert-NativeSuccess '安装前端依赖'
-    go test ./...
+    go test -count=1 ./...
     Assert-NativeSuccess 'Go 单元测试'
     bun run test:frontend
     Assert-NativeSuccess '前端一致性测试'
@@ -64,13 +64,13 @@ try {
     bun run build -platform windows/amd64 -skip-installer
     Assert-NativeSuccess 'MyGo Windows amd64 构建'
 
-    $exe = Join-Path $project 'build\windows-amd64\PetitPlanetSuite.exe'
+    $exe = Join-Path $project 'build\windows-amd64\StarbitPad.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'MyGo 未生成 Windows amd64 程序' }
     if ([string]::IsNullOrWhiteSpace($Release)) { $release = Join-Path $project 'release' }
     else { $release = [IO.Path]::GetFullPath($Release) }
     New-Item -ItemType Directory -Force -Path $release | Out-Null
-    $bundle = Join-Path $release '星布谷地手柄助手_v2'
-    $zip = Join-Path $release '星布谷地手柄助手_v2_Win11.zip'
+    $bundle = Join-Path $release 'StarbitPad'
+    $zip = Join-Path $release 'StarbitPad_Win11.zip'
     $tag = [Guid]::NewGuid().ToString('N')
     $stagingBundle = "$bundle.stage-$tag"
     $backupBundle = "$bundle.backup-$tag"
@@ -88,7 +88,7 @@ try {
     } else { New-Item -ItemType Directory -Path $stagingBundle | Out-Null }
     $licenses = Join-Path $stagingBundle 'licenses'
     New-Item -ItemType Directory -Force -Path $licenses | Out-Null
-    $bundleExe = Join-Path $stagingBundle '星布谷地手柄助手.exe'
+    $bundleExe = Join-Path $stagingBundle 'StarbitPad.exe'
     Copy-Item -LiteralPath $exe -Destination $bundleExe -Force
     Copy-VerifiedFile (Join-Path $Tools 'sdl3\SDL3.dll') (Join-Path $stagingBundle 'SDL3.dll') '6CFFCF8ABEA2D0368AC7685E1E9BDF02A4F8D02BC33F623801F5898DE70C9AA1'
     Copy-VerifiedFile (Join-Path $Tools 'libusb\MinGW64\dll\libusb-1.0.dll') (Join-Path $stagingBundle 'libusb-1.0.dll') '5F9B026847DADFF2EE0891E1B6B607CD9A5E89EEF4FADEF17A25C72E781D5A3C'
@@ -111,8 +111,9 @@ try {
         }
         $diagnostic | Select-Object sdlVersion,libusbLoadable,sdlHidapiLibusbHint,status
     }
-    $relativeFiles = @('星布谷地手柄助手.exe', 'SDL3.dll', 'libusb-1.0.dll', '使用说明.txt') + $projectDocs
+    $relativeFiles = @('StarbitPad.exe', 'SDL3.dll', 'libusb-1.0.dll', '使用说明.txt') + $projectDocs
     $relativeFiles += @('SDL3.txt','libusb.txt','libusb-source.txt','MyGo.txt') | ForEach-Object { "licenses/$_" }
+    Add-Type -AssemblyName System.IO.Compression
     $stream = [IO.File]::Create($tempZip)
     try {
         $archive = [IO.Compression.ZipArchive]::new(
