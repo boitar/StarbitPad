@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestBuildKeyboardInputLeftCtrlResolvesVKAndScanCode(t *testing.T) {
+func TestBuildKeyboardInputLeftCtrlResolvesScanCodeWithZeroVK(t *testing.T) {
 	for _, name := range []string{"LCTRL", "LeftCtrl"} {
 		down, err := buildKeyboardInput(name, true)
 		if err != nil {
@@ -19,8 +19,8 @@ func TestBuildKeyboardInputLeftCtrlResolvesVKAndScanCode(t *testing.T) {
 		vk := binary.LittleEndian.Uint16(down.union[0:2])
 		scan := binary.LittleEndian.Uint16(down.union[2:4])
 		flags := binary.LittleEndian.Uint32(down.union[4:8])
-		if vk != 0xa2 || scan != 0x1d || flags != keyScanCode {
-			t.Fatalf("%q down = (vk=%#x scan=%#x flags=%#x), want (0xa2, 0x1d, %#x)", name, vk, scan, flags, keyScanCode)
+		if vk != 0 || scan != 0x1d || flags != keyScanCode {
+			t.Fatalf("%q down = (vk=%#x scan=%#x flags=%#x), want (0x0, 0x1d, %#x)", name, vk, scan, flags, keyScanCode)
 		}
 
 		up, err := buildKeyboardInput(name, false)
@@ -30,9 +30,24 @@ func TestBuildKeyboardInputLeftCtrlResolvesVKAndScanCode(t *testing.T) {
 		upVK := binary.LittleEndian.Uint16(up.union[0:2])
 		upScan := binary.LittleEndian.Uint16(up.union[2:4])
 		upFlags := binary.LittleEndian.Uint32(up.union[4:8])
-		if upVK != 0xa2 || upScan != 0x1d || upFlags != (keyScanCode|keyUp) {
-			t.Fatalf("%q up = (vk=%#x scan=%#x flags=%#x), want (0xa2, 0x1d, %#x)", name, upVK, upScan, upFlags, keyScanCode|keyUp)
+		if upVK != 0 || upScan != 0x1d || upFlags != (keyScanCode|keyUp) {
+			t.Fatalf("%q up = (vk=%#x scan=%#x flags=%#x), want (0x0, 0x1d, %#x)", name, upVK, upScan, upFlags, keyScanCode|keyUp)
 		}
+	}
+
+	// Extended right-control must also keep wVk == 0 while setting KEYEVENTF_EXTENDEDKEY.
+	rctrlDown, err := buildKeyboardInput("RCTRL", true)
+	if err != nil {
+		t.Fatalf("buildKeyboardInput(RCTRL, true): %v", err)
+	}
+	if vk := binary.LittleEndian.Uint16(rctrlDown.union[0:2]); vk != 0 {
+		t.Fatalf("RCTRL wVk = %#x, want 0", vk)
+	}
+	if scan := binary.LittleEndian.Uint16(rctrlDown.union[2:4]); scan != 0x1d {
+		t.Fatalf("RCTRL wScan = %#x, want 0x1d", scan)
+	}
+	if flags := binary.LittleEndian.Uint32(rctrlDown.union[4:8]); flags != (keyScanCode | keyExtended) {
+		t.Fatalf("RCTRL flags = %#x, want %#x", flags, keyScanCode|keyExtended)
 	}
 }
 

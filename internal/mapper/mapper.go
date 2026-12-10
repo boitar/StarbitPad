@@ -15,11 +15,19 @@ import (
 
 const (
 	tapDuration    = 45 * time.Millisecond
+	tapGap         = 15 * time.Millisecond
+	maxQueuedTaps  = 4
 	longDelay      = 380 * time.Millisecond
 	shortLimit     = 380 * time.Millisecond
 	firstStepDelta = 4 * time.Millisecond
 	maxStepDelta   = 100 * time.Millisecond
 )
+
+type keyPulse struct {
+	until  time.Time
+	gapEnd time.Time
+	queued int
+}
 
 var physicalButtons = []string{
 	"south", "east", "west", "north", "lb", "rb", "back", "start", "l3", "r3",
@@ -51,7 +59,7 @@ type Engine struct {
 	previousLayer    string
 	pressedAt        map[string]time.Time
 	heldActions      map[string]bool
-	pulses           map[string]time.Time
+	pulses           map[string]keyPulse
 	consumedButtons  map[string]bool
 	wheelDue         map[string]time.Time
 	lastStep         time.Time
@@ -75,7 +83,7 @@ func NewEngine() *Engine {
 		previousButtons: make(map[string]bool),
 		pressedAt:       make(map[string]time.Time),
 		heldActions:     make(map[string]bool),
-		pulses:          make(map[string]time.Time),
+		pulses:          make(map[string]keyPulse),
 		consumedButtons: make(map[string]bool),
 		wheelDue:        make(map[string]time.Time),
 		specialPressed:  make(map[string]bool),
@@ -178,7 +186,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	}
 	layerChanged := layer != e.previousLayer
 	if layerChanged {
-		e.pulses = make(map[string]time.Time)
+		e.pulses = make(map[string]keyPulse)
 		clear(e.wheelDue)
 		clear(e.specialPressed)
 		for _, button := range physicalButtons {
@@ -197,7 +205,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 
 	desired := make(map[string]bool)
 	if !canMap {
-		e.pulses = make(map[string]time.Time)
+		e.pulses = make(map[string]keyPulse)
 		e.fractionX, e.fractionY, e.smoothX, e.smoothY = 0, 0, 0, 0
 		for _, button := range physicalButtons {
 			if buttons[button] {
@@ -277,13 +285,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 				e.applyAction(button, action, down, wasDown, pressed, now, desired)
 			}
 		}
-		for key, until := range e.pulses {
-			if now.Before(until) {
-				desired[key] = true
-			} else {
-				delete(e.pulses, key)
-			}
-		}
+		e.stepPulses(now, desired)
 		if e.menuMode && settings.ClickReleaseAlt && e.heldActions["MOUSE_LEFT"] && !desired["MOUSE_LEFT"] {
 			e.altReleased = true
 		}
@@ -393,9 +395,51 @@ func (e *Engine) applyAction(button string, action model.Action, down, wasDown b
 
 func (e *Engine) addPulse(action string, now time.Time) {
 	for _, key := range strings.Split(config.CanonicalAction(action), "+") {
-		if key != "" && !isWheel(key) {
-			e.pulses[key] = now.Add(tapDuration)
+		if key == "" || isWheel(key) {
+			continue
 		}
+		if pulse, exists := e.pulses[key]; exists {
+			if pulse.queued < maxQueuedTaps {
+				pulse.queued++
+				e.pulses[key] = pulse
+			}
+			continue
+		}
+		if e.heldActions[key] {
+			e.pulses[key] = keyPulse{gapEnd: now.Add(tapGap), queued: 1}
+			continue
+		}
+		e.pulses[key] = keyPulse{until: now.Add(tapDuration)}
+	}
+}
+
+func (e *Engine) stepPulses(now time.Time, desired map[string]bool) {
+	for key, pulse := range e.pulses {
+		if !pulse.until.IsZero() {
+			if now.Before(pulse.until) {
+				desired[key] = true
+				continue
+			}
+			if pulse.queued > 0 {
+				e.pulses[key] = keyPulse{gapEnd: now.Add(tapGap), queued: pulse.queued}
+				continue
+			}
+			delete(e.pulses, key)
+			continue
+		}
+		if !pulse.gapEnd.IsZero() {
+			if now.Before(pulse.gapEnd) {
+				continue
+			}
+			if pulse.queued > 0 {
+				e.pulses[key] = keyPulse{until: now.Add(tapDuration), queued: pulse.queued - 1}
+				desired[key] = true
+				continue
+			}
+			delete(e.pulses, key)
+			continue
+		}
+		delete(e.pulses, key)
 	}
 }
 
@@ -474,7 +518,7 @@ func (e *Engine) Release() Output {
 	sort.Slice(output.Events, func(i, j int) bool { return output.Events[i].Action < output.Events[j].Action })
 	sort.Strings(output.Released)
 	e.heldActions = make(map[string]bool)
-	e.pulses = make(map[string]time.Time)
+	e.pulses = make(map[string]keyPulse)
 	e.wheelDue = make(map[string]time.Time)
 	clear(e.specialPressed)
 	e.fractionX, e.fractionY, e.smoothX, e.smoothY = 0, 0, 0, 0

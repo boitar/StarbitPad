@@ -5,6 +5,9 @@ build/
 release/
 *.exe
 *.zip
+*.7z
+*.tar
+*.tar.gz
 *.dll
 *.syso
 config.json

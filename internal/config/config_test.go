@@ -463,7 +463,7 @@ func TestDecodeMigratesL3SlowWalkToTapAndNormalizesAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l3 := legacy7.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "tap" {
-		t.Fatalf("schema 7 l3 was not migrated to tap: %+v", l3)
+		t.Fatalf("schema 7 builtin profile l3 was not migrated to tap: %+v", l3)
 	}
 	if lt := legacy7.Layers["base"]["lt"]; lt.Key != "MOUSE_RIGHT" || lt.Mode != "hold" {
 		t.Fatalf("MouseRight alias was not canonicalized: %+v", lt)
@@ -473,6 +473,22 @@ func TestDecodeMigratesL3SlowWalkToTapAndNormalizesAliases(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l3 := alias.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "tap" {
-		t.Fatalf("LeftCtrl alias was not canonicalized and migrated: %+v", l3)
+		t.Fatalf("LeftCtrl alias on default builtin profile was not canonicalized and migrated: %+v", l3)
+	}
+
+	// Custom user profiles must keep explicit LCTRL hold untouched across schema v8 migration.
+	custom, err := Decode([]byte(`{"schemaVersion":7,"profile":"我的慢走按住方案","layers":{"base":{"l3":{"key":"LCTRL","mode":"hold"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l3 := custom.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "hold" {
+		t.Fatalf("custom profile l3 LCTRL hold was unexpectedly rewritten: %+v", l3)
+	}
+	customAlias, err := Decode([]byte(`{"schemaVersion":7,"profile":"Custom Hold","layers":{"base":{"l3":{"key":"LeftCtrl","mode":"hold"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l3 := customAlias.Layers["base"]["l3"]; l3.Key != "LCTRL" || l3.Mode != "hold" {
+		t.Fatalf("custom profile LeftCtrl hold should normalize key without changing mode: %+v", l3)
 	}
 }

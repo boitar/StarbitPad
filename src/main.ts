@@ -150,6 +150,7 @@ let padRenderStamp = "";
 let deviceMenuStamp = "";
 let bleRenderStamp = "";
 let hudRenderStamp = "";
+let quickSlotsStamp = "";
 let rangeDraft: Partial<Settings> | null = null;
 let pendingRange: Partial<Settings> | null = null;
 let savingRange = false;
@@ -867,6 +868,15 @@ function renderQuickSlots() {
   const grid = get<HTMLElement>("#quickSlotsGrid");
   if (!grid) return;
   const sectors = state.settings.quickMenu.sectors;
+  const stamp = JSON.stringify({
+    sectors: sectors.map(s => s.id),
+    openSlotIndex,
+    ecosystem: currentEcosystem(),
+    style: state.settings.quickMenu.style,
+    bayx: previewBayx,
+  });
+  if (stamp === quickSlotsStamp) return;
+  quickSlotsStamp = stamp;
   const directions = ["↑ 上", "↗ 右上", "→ 右", "↘ 右下", "↓ 下", "↙ 左下", "← 左", "↖ 左上"];
   grid.innerHTML = sectors
     .map((sector, index) => {
@@ -965,6 +975,17 @@ function renderQuickMenuCard(card: HTMLElement | null, compactPreview = false) {
   const ecosystem = state.connected && !previewOverride ? state.gamepad.ecosystem || "xbox" : currentEcosystem();
   const sectors = menu.sectors;
   const selectedIndex = isMenuRoute ? state.quickMenu.selected : 0;
+  const stamp = JSON.stringify({
+    style: menu.style,
+    homeCalibrated: menu.home.calibrated,
+    sectors: sectors.map(s => s.id),
+    ecosystem,
+    bayx: previewBayx,
+    selectedIndex,
+    compactPreview,
+  });
+  if (card.dataset.renderStamp === stamp) return;
+  card.dataset.renderStamp = stamp;
 
   const slotHtml = (id: string, cap = "", selected = false) => `
     <div class="quick-slot ${selected ? "selected" : ""}">

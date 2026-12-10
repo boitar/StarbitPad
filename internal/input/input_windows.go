@@ -153,7 +153,9 @@ func buildKeyboardInput(action string, down bool) (nativeInput, error) {
 	}
 	var event nativeInput
 	event.typ = inputKeyboard
-	putUint16(event.union[:], 0, config.VirtualKeys[canonical])
+	// Windows KEYBDINPUT requires wVk == 0 when KEYEVENTF_SCANCODE is set;
+	// hardware scan code + optional KEYEVENTF_EXTENDEDKEY uniquely selects LCTRL vs RCTRL.
+	putUint16(event.union[:], 0, 0)
 	putUint16(event.union[:], 2, scan)
 	flags := uint32(keyScanCode)
 	if config.ExtendedScanCodes[canonical] {

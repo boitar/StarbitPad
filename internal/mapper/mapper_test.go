@@ -513,6 +513,59 @@ func TestL3SlowWalkTapPulse(t *testing.T) {
 	}
 }
 
+func TestL3RapidDoubleTapWithin45msProducesTwoDistinctPulses(t *testing.T) {
+	settings := config.Defaults()
+	engine := NewEngine()
+	sink := &recordingSink{}
+	dispatcher := input.NewDispatcher(sink)
+	now := time.Unix(2050, 0)
+
+	// Two taps only 20ms apart (< 45ms tapDuration) must emit two distinct down/up cycles
+	// separated by a clean release gap rather than merging into one continuous hold.
+	steps := []struct {
+		at time.Duration
+		l3 bool
+	}{
+		{0 * time.Millisecond, true},   // tap #1 press -> LCTRL down
+		{10 * time.Millisecond, false}, // tap #1 release
+		{20 * time.Millisecond, true},  // tap #2 press (20ms after tap #1, still inside 45ms)
+		{30 * time.Millisecond, false}, // tap #2 release
+		{45 * time.Millisecond, false}, // tap #1 ends -> LCTRL up, enters 15ms gap
+		{52 * time.Millisecond, false}, // mid-gap -> must remain up
+		{60 * time.Millisecond, false}, // gap ends -> tap #2 starts -> LCTRL down
+		{85 * time.Millisecond, false}, // mid tap #2 -> remains down
+		{105 * time.Millisecond, false}, // tap #2 ends -> LCTRL up
+	}
+	for _, step := range steps {
+		out := engine.Step(model.GamepadState{Buttons: map[string]bool{"l3": step.l3}}, settings, true, now.Add(step.at))
+		if err := dispatcher.Apply(input.Frame{Actions: out.Events}); err != nil {
+			t.Fatal(err)
+		}
+		if step.at == 45*time.Millisecond && !slices.Contains(out.Released, "LCTRL") {
+			t.Fatalf("expected LCTRL release edge at 45ms between queued taps, got %+v", out)
+		}
+		if step.at == 52*time.Millisecond && len(out.Events) != 0 {
+			t.Fatalf("expected silent release gap at 52ms, got %+v", out.Events)
+		}
+		if step.at == 60*time.Millisecond && !slices.Contains(out.Pressed, "LCTRL") {
+			t.Fatalf("expected second LCTRL press edge after 15ms gap at 60ms, got %+v", out)
+		}
+		if step.at == 105*time.Millisecond && !slices.Contains(out.Released, "LCTRL") {
+			t.Fatalf("expected second LCTRL release edge at 105ms, got %+v", out)
+		}
+	}
+
+	want := []recordedEvent{
+		{action: "LCTRL", down: true},
+		{action: "LCTRL", down: false},
+		{action: "LCTRL", down: true},
+		{action: "LCTRL", down: false},
+	}
+	if !slices.Equal(sink.events, want) {
+		t.Fatalf("rapid double-tap L3 events = %+v, want %+v", sink.events, want)
+	}
+}
+
 func TestLTAnalogTriggerEndToEndMouseRight(t *testing.T) {
 	settings := config.Defaults()
 	engine := NewEngine()
