@@ -31,8 +31,12 @@ const (
 	DPadRight
 )
 
-const directionButtons = DPadUp | DPadDown | DPadLeft | DPadRight
-const samplingButtons = LB | RB | directionButtons
+const (
+	directionButtons = DPadUp | DPadDown | DPadLeft | DPadRight
+	samplingButtons  = LB | RB | directionButtons
+	focusTolerancePx = 6
+	selfClickWindow  = 180 * time.Millisecond
+)
 
 type Window struct {
 	ID            uintptr
@@ -71,20 +75,22 @@ type Decision struct {
 }
 
 type Navigator struct {
-	desktop     Desktop
-	detector    detector
-	manual      *Profile
-	previous    Buttons
-	consumed    Buttons
-	window      Window
-	viewAt      time.Time
-	grid        bool
-	manualArmed bool
-	page        *Profile
-	focus       *Point
-	node        int
-	wheel       WheelAccumulator
-	rightWheel  bool
+	desktop        Desktop
+	detector       detector
+	manual         *Profile
+	previous       Buttons
+	consumed       Buttons
+	window         Window
+	viewAt         time.Time
+	selfClickUntil time.Time
+	grid           bool
+	manualGrid     bool
+	manualArmed    bool
+	page           *Profile
+	focus          *Point
+	node           int
+	wheel          WheelAccumulator
+	rightWheel     bool
 }
 
 func NewNavigator(profiles Profiles, desktop Desktop) *Navigator {
@@ -94,7 +100,8 @@ func NewNavigator(profiles Profiles, desktop Desktop) *Navigator {
 func (n *Navigator) Reset() {
 	n.window = Window{}
 	n.viewAt = time.Time{}
-	n.grid, n.manualArmed = false, false
+	n.selfClickUntil = time.Time{}
+	n.grid, n.manualGrid, n.manualArmed = false, false, false
 	n.page, n.focus = nil, nil
 	n.node = -1
 	n.wheel, n.rightWheel = WheelAccumulator{}, false
@@ -119,12 +126,15 @@ func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decisio
 		n.Reset()
 		edge &^= n.consumed
 	}
-	if window.MouseDown && !n.window.MouseDown {
+	if window.MouseDown && !n.window.MouseDown && !now.Before(n.selfClickUntil) {
 		n.page, n.focus, n.node = nil, nil, -1
 		n.manualArmed = false
+		if !n.manualGrid {
+			n.grid = false
+		}
 		n.detector.window = Window{}
 	}
-	if n.focus != nil && window.Cursor != *n.focus {
+	if n.focus != nil && !nearPoint(window.Cursor, *n.focus, focusTolerancePx) {
 		n.focus = nil
 	}
 	n.window = window
@@ -140,6 +150,9 @@ func (n *Navigator) Step(controls Controls, enabled bool, now time.Time) Decisio
 			n.wheel = WheelAccumulator{}
 		}
 	}
+	if decision.Click {
+		n.selfClickUntil = now.Add(selfClickWindow)
+	}
 	decision.Grid, decision.Consumed = n.grid, n.consumed
 	return decision
 }
@@ -152,18 +165,24 @@ func (n *Navigator) navigate(decision *Decision, down, edge, released Buttons, n
 	if released&View != 0 && !n.viewAt.IsZero() {
 		if elapsed := now.Sub(n.viewAt); elapsed >= 0 && elapsed < 380*time.Millisecond {
 			n.grid = !n.grid
+			n.manualGrid = n.grid
 			n.manualArmed = n.grid && n.page == nil
 			n.focus = nil
 		}
 		n.viewAt = time.Time{}
 	}
-	if down&Accept != 0 && (n.grid || !n.desktop.OwnsCursor(decision.Window)) {
-		n.consumed |= Accept
+	focused := n.grid && n.focus != nil && nearPoint(decision.Window.Cursor, *n.focus, focusTolerancePx)
+	ownsCursor := true
+	if down&Accept != 0 {
+		ownsCursor = n.desktop.OwnsCursor(decision.Window)
+		if !ownsCursor || focused {
+			n.consumed |= Accept
+		}
 	}
 	if edge&Back != 0 {
 		n.consumed |= Back
 		decision.Escape = !n.grid
-		n.grid, n.manualArmed = false, false
+		n.grid, n.manualGrid, n.manualArmed = false, false, false
 		n.focus = nil
 		if decision.Escape {
 			n.page, n.node = nil, -1
@@ -175,9 +194,12 @@ func (n *Navigator) navigate(decision *Decision, down, edge, released Buttons, n
 		return
 	}
 	if edge&Accept != 0 {
-		decision.Click = n.grid && n.focus != nil && decision.Window.Cursor == *n.focus
+		decision.Click = focused && ownsCursor
 		n.focus, n.page, n.node = nil, nil, -1
 		n.manualArmed = false
+		if !n.manualGrid {
+			n.grid = false
+		}
 	}
 }
 
@@ -186,12 +208,15 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 	if !available {
 		n.page, n.focus = nil, nil
 		n.node = -1
-		n.grid, n.manualArmed = false, false
+		n.grid, n.manualGrid, n.manualArmed = false, false, false
 		return
 	}
 	page := match.Profile
 	if page != nil {
 		n.manualArmed = false
+		if page.ClickOnMove {
+			n.grid, n.manualGrid = false, false
+		}
 	} else if n.grid && n.manualArmed {
 		page = n.manual
 	}
@@ -202,7 +227,7 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 	}
 	n.page = page
 	if page == nil {
-		n.grid = false
+		n.grid, n.manualGrid = false, false
 		return
 	}
 	if gesture&(LB|RB) != 0 && len(page.Tabs) != 0 {
@@ -220,12 +245,21 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 		}
 		return
 	}
-	if gesture&directionButtons == 0 || (!n.grid && !page.ClickOnMove) {
+	if gesture&directionButtons == 0 {
 		return
 	}
-	n.consumed |= gesture & directionButtons
 	direction := pressedDirection(gesture)
+	if !n.grid && !page.ClickOnMove {
+		if page.Manual || len(page.Nodes) == 0 || !direction.valid() || !axisAllows(page.NodeAxis, direction) {
+			return
+		}
+		n.grid = true
+	}
+	n.consumed |= gesture & directionButtons
 	if repeated || !direction.valid() || !axisAllows(page.NodeAxis, direction) {
+		return
+	}
+	if page.NodesTab != "" && (match.ActiveTab < 0 || match.ActiveTab >= len(page.Tabs) || page.Tabs[match.ActiveTab].ID != page.NodesTab) {
 		return
 	}
 	targets := page.Nodes
@@ -255,6 +289,9 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 				step = -1
 			}
 			next = min(max(active+step, 0), len(targets)-1)
+			if next == active && active == match.ActiveNode {
+				return
+			}
 		}
 		n.node = next
 		n.move(decision, targets[next], page.ClickOnMove)
@@ -270,7 +307,7 @@ func (n *Navigator) stepTargets(decision *Decision, gesture Buttons, now time.Ti
 	next := active
 	if active < 0 {
 		next = 0
-	} else if n.focus != nil || page.ClickOnMove || active == match.ActiveNode || targets[active].Point.Resolve(client) == decision.Window.Cursor {
+	} else if n.focus != nil || page.ClickOnMove || active == match.ActiveNode || nearPoint(targets[active].Point.Resolve(client), decision.Window.Cursor, focusTolerancePx) {
 		next = nextNode(targets, client, active, direction)
 	}
 	if next >= 0 {
@@ -305,6 +342,12 @@ func (n *Navigator) scroll(decision *Decision, controls Controls, now time.Time)
 		n.focus = nil
 		decision.Move = &point
 	}
+}
+
+func nearPoint(a, b Point, maxDistance int) bool {
+	dx, dy := int64(a.X-b.X), int64(a.Y-b.Y)
+	limit := int64(maxDistance)
+	return dx*dx+dy*dy <= limit*limit
 }
 
 func inSidebar(window Window, baselineX float64) bool {

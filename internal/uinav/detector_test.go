@@ -74,35 +74,71 @@ func shopPixels() map[Point]RGB {
 
 func footprintsPixels() map[Point]RGB {
 	return map[Point]RGB{
-		{1500, 300}: {132, 178, 175}, {1500, 700}: {132, 178, 175}, {20, 450}: {68, 92, 92},
-		{110, 62}: {244, 200, 93}, {410, 62}: {68, 92, 92},
+		{960, 55}: {132, 178, 175}, {1220, 55}: {132, 178, 175},
+		{345, 22}: {72, 92, 93}, {345, 95}: {68, 92, 92}, {1890, 450}: {132, 178, 175},
+		// Card area covered by yellow cards (e.g. category 03 with 3+ cards) must not break detection.
+		{1500, 300}: {248, 224, 132}, {1500, 700}: {248, 224, 132},
+		{110, 62}: {244, 200, 93}, {420, 62}: {68, 92, 92},
 	}
 }
 
 func footprintsDailyPixels() map[Point]RGB {
 	return map[Point]RGB{
-		{1500, 300}: {132, 178, 175}, {1500, 700}: {132, 178, 175}, {20, 450}: {68, 92, 92},
-		{110, 62}: {52, 72, 74}, {410, 62}: {250, 212, 96},
+		{960, 55}: {132, 178, 175}, {1220, 55}: {132, 178, 175},
+		{345, 22}: {72, 92, 93}, {345, 95}: {68, 92, 92}, {1890, 450}: {132, 178, 175},
+		// Daily page has yellow cards covering x=1500 and no dark left sidebar at (20, 450).
+		{1500, 300}: {248, 224, 132}, {1500, 700}: {248, 224, 132}, {20, 450}: {132, 178, 175},
+		{110, 62}: {52, 72, 74}, {420, 62}: {250, 212, 96},
 	}
+}
+
+func starVoyagePixels(activeBanner int) map[Point]RGB {
+	pixels := map[Point]RGB{
+		{1280, 988}: {244, 200, 93},
+		{1605, 988}: {244, 200, 93},
+		{1742, 888}: {55, 50, 48},
+		{1834, 62}:  {255, 250, 218},
+	}
+	bannerY := []int{267, 437, 600, 850, 1005}
+	for idx, y := range bannerY {
+		if idx == activeBanner {
+			pixels[Point{56, y}] = RGB{255, 250, 218}
+		} else {
+			pixels[Point{56, y}] = RGB{55, 46, 43}
+		}
+	}
+	return pixels
 }
 
 func TestDefaultFingerprints(t *testing.T) {
 	profiles := defaults(t)
+	phoneRelaxedDock := phonePixels()
+	phoneRelaxedDock[Point{200, 922}] = RGB{90, 89, 85}
+	phoneRelaxedDock[Point{700, 922}] = RGB{40, 39, 35}
+	phoneRelaxedDock[Point{450, 956}] = RGB{88, 88, 84}
+
 	tests := []struct {
+		name   string
 		page   string
 		pixels map[Point]RGB
 		tab    int
 		node   int
 	}{
-		{"settings", settingsPixels(), 2, -1},
-		{"phone", phonePixels(), -1, -1},
-		{"events", eventsPixels(), 0, 1},
-		{"shop", shopPixels(), 2, -1},
-		{"footprints", footprintsPixels(), 0, -1},
-		{"footprints", footprintsDailyPixels(), 1, -1},
+		{"settings", "settings", settingsPixels(), 2, -1},
+		{"phone", "phone", phonePixels(), -1, -1},
+		{"phone-relaxed-dock", "phone", phoneRelaxedDock, -1, -1},
+		{"events", "events", eventsPixels(), 0, 1},
+		{"shop", "shop", shopPixels(), 2, -1},
+		{"footprints-permanent", "footprints", footprintsPixels(), 0, -1},
+		{"footprints-daily", "footprints", footprintsDailyPixels(), 1, -1},
+		{"star-voyage-banner-1", "star_voyage", starVoyagePixels(0), 0, 0},
+		{"star-voyage-banner-2", "star_voyage", starVoyagePixels(1), 1, 1},
+		{"star-voyage-banner-3", "star_voyage", starVoyagePixels(2), 2, 2},
+		{"star-voyage-banner-4", "star_voyage", starVoyagePixels(3), 3, 3},
+		{"star-voyage-banner-5", "star_voyage", starVoyagePixels(4), 4, 4},
 	}
 	for _, test := range tests {
-		t.Run(test.page, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			desktop := fixture(test.pixels)
 			match, available := identify(profiles, desktop, desktop.window)
 			if !available || match.Profile == nil || match.Profile.ID != test.page ||

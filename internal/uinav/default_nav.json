@@ -48,9 +48,9 @@
       "calibrated": true,
       "fingerprint": [
         {"point":{"at":"top-left","dx":450,"dy":140},"color":{"rgb":[236,234,213],"tolerance":24}},
-        {"point":{"at":"top-left","dx":200,"dy":922},"color":{"rgb":[65,64,60],"tolerance":18}},
-        {"point":{"at":"top-left","dx":700,"dy":922},"color":{"rgb":[65,64,60],"tolerance":18}},
-        {"point":{"at":"top-left","dx":450,"dy":956},"color":{"rgb":[65,64,60],"tolerance":18}}
+        {"point":{"at":"top-left","dx":200,"dy":922},"color":{"rgb":[65,64,60],"tolerance":28}},
+        {"point":{"at":"top-left","dx":700,"dy":922},"color":{"rgb":[65,64,60],"tolerance":28}},
+        {"point":{"at":"top-left","dx":450,"dy":956},"color":{"rgb":[65,64,60],"tolerance":28}}
       ],
       "nodes": [
         {"id":"shop","point":{"at":"top-left","dx":242,"dy":322}},
@@ -118,15 +118,18 @@
       "calibrated": true,
       "requireActiveTab": true,
       "fingerprint": [
-        {"point":{"at":"top-right","dx":-420,"dy":300},"color":{"rgb":[132,178,175],"tolerance":28}},
-        {"point":{"at":"top-right","dx":-420,"dy":700},"color":{"rgb":[132,178,175],"tolerance":28}},
-        {"point":{"at":"top-left","dx":20,"dy":450},"color":{"rgb":[68,92,92],"tolerance":24}}
+        {"point":{"at":"top-center","dx":0,"dy":55},"color":{"rgb":[132,178,175],"tolerance":34}},
+        {"point":{"at":"top-center","dx":260,"dy":55},"color":{"rgb":[132,178,175],"tolerance":34}},
+        {"point":{"at":"top-left","dx":345,"dy":22},"color":{"rgb":[72,92,93],"tolerance":32}},
+        {"point":{"at":"top-left","dx":345,"dy":95},"color":{"rgb":[68,92,92],"tolerance":32}},
+        {"point":{"at":"top-right","dx":-30,"dy":450},"color":{"rgb":[132,178,175],"tolerance":34}}
       ],
       "wrapTabs": true,
       "tabs": [
-        {"id":"permanent","point":{"at":"top-left","dx":200,"dy":62},"highlight":{"point":{"at":"top-left","dx":110,"dy":62},"color":{"rgb":[244,200,93],"tolerance":45,"hue":{"min":32,"max":69}}}},
-        {"id":"daily","point":{"at":"top-left","dx":495,"dy":62},"highlight":{"point":{"at":"top-left","dx":410,"dy":62},"color":{"rgb":[244,200,93],"tolerance":45,"hue":{"min":32,"max":69}}}}
+        {"id":"permanent","point":{"at":"top-left","dx":200,"dy":62},"highlight":{"point":{"at":"top-left","dx":110,"dy":62},"color":{"rgb":[244,200,93],"tolerance":48,"hue":{"min":30,"max":70}}}},
+        {"id":"daily","point":{"at":"top-left","dx":495,"dy":62},"highlight":{"point":{"at":"top-left","dx":420,"dy":62},"color":{"rgb":[244,200,93],"tolerance":48,"hue":{"min":30,"max":70}}}}
       ],
+      "nodesTab": "permanent",
       "nodeAxis": "up",
       "linearNodes": true,
       "clickOnMove": true,
@@ -145,6 +148,35 @@
       "scrollTarget": {"at":"center","dx":100,"dy":0},
       "scrollRedirectX": 280,
       "scrollWithRight": true
+    },
+    {
+      "id": "star_voyage",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"bottom-right","dx":-640,"dy":-92},"color":{"rgb":[244,200,93],"tolerance":38,"hue":{"min":30,"max":70}}},
+        {"point":{"at":"bottom-right","dx":-315,"dy":-92},"color":{"rgb":[244,200,93],"tolerance":38,"hue":{"min":30,"max":70}}},
+        {"point":{"at":"bottom-right","dx":-178,"dy":-192},"color":{"brightness":{"min":15,"max":115}}},
+        {"point":{"at":"top-right","dx":-86,"dy":62},"color":{"rgb":[255,250,218],"tolerance":34}}
+      ],
+      "wrapTabs": true,
+      "tabs": [
+        {"id":"banner-1","point":{"at":"top-left","dx":220,"dy":267},"highlight":{"point":{"at":"top-left","dx":56,"dy":267},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-2","point":{"at":"top-left","dx":220,"dy":437},"highlight":{"point":{"at":"top-left","dx":56,"dy":437},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-3","point":{"at":"top-left","dx":220,"dy":600},"highlight":{"point":{"at":"top-left","dx":56,"dy":600},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-4","point":{"at":"top-left","dx":220,"dy":850},"highlight":{"point":{"at":"top-left","dx":56,"dy":850},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-5","point":{"at":"top-left","dx":220,"dy":1005},"highlight":{"point":{"at":"top-left","dx":56,"dy":1005},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}}
+      ],
+      "nodeAxis": "up",
+      "linearNodes": true,
+      "clickOnMove": true,
+      "nodes": [
+        {"id":"banner-1","point":{"at":"top-left","dx":220,"dy":267},"highlight":{"point":{"at":"top-left","dx":56,"dy":267},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-2","point":{"at":"top-left","dx":220,"dy":437},"highlight":{"point":{"at":"top-left","dx":56,"dy":437},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-3","point":{"at":"top-left","dx":220,"dy":600},"highlight":{"point":{"at":"top-left","dx":56,"dy":600},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-4","point":{"at":"top-left","dx":220,"dy":850},"highlight":{"point":{"at":"top-left","dx":56,"dy":850},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}},
+        {"id":"banner-5","point":{"at":"top-left","dx":220,"dy":1005},"highlight":{"point":{"at":"top-left","dx":56,"dy":1005},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}}
+      ],
+      "scrollTarget": {"at":"top-left","dx":220,"dy":560}
     }
   ]
 }

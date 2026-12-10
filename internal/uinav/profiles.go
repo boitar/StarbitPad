@@ -23,6 +23,7 @@ type Profile struct {
 	WrapTabs         bool      `json:"wrapTabs,omitempty"`
 	Tabs             []Target  `json:"tabs,omitempty"`
 	Nodes            []Target  `json:"nodes,omitempty"`
+	NodesTab         string    `json:"nodesTab,omitempty"`
 	NodeAxis         Direction `json:"nodeAxis,omitempty"`
 	LinearNodes      bool      `json:"linearNodes,omitempty"`
 	ClickOnMove      bool      `json:"clickOnMove,omitempty"`
@@ -116,7 +117,7 @@ func (profiles Profiles) validate() error {
 		}
 		if page.Manual {
 			manual++
-			if len(page.Nodes) == 0 || len(page.Fingerprint) != 0 || len(page.Tabs) != 0 || page.ClickOnMove || page.RequireActiveTab {
+			if len(page.Nodes) == 0 || len(page.Fingerprint) != 0 || len(page.Tabs) != 0 || page.NodesTab != "" || page.ClickOnMove || page.RequireActiveTab {
 				return fmt.Errorf("%s: manual profiles require nodes and explicit clicks", page.ID)
 			}
 		} else if len(page.Fingerprint) == 0 {
@@ -142,6 +143,11 @@ func (profiles Profiles) validate() error {
 		}
 		if err := validateTargets(page.Tabs, true); err != nil {
 			return fmt.Errorf("%s tabs: %w", page.ID, err)
+		}
+		if page.NodesTab != "" {
+			if len(page.Nodes) == 0 || !slices.ContainsFunc(page.Tabs, func(tab Target) bool { return tab.ID == page.NodesTab }) {
+				return fmt.Errorf("%s: nodesTab %q must match a tab ID", page.ID, page.NodesTab)
+			}
 		}
 	}
 	if manual > 1 {

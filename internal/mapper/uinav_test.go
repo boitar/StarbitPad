@@ -131,10 +131,22 @@ func TestNavigationLBPrevTabWinsOverToolRingAcrossPages(t *testing.T) {
 		{
 			name: "footprints-daily-back-to-permanent",
 			pixels: map[uinav.Point]uinav.RGB{
-				{X: 1500, Y: 300}: {132, 178, 175}, {X: 1500, Y: 700}: {132, 178, 175}, {X: 20, Y: 450}: {68, 92, 92},
-				{X: 110, Y: 62}: {52, 72, 74}, {X: 410, Y: 62}: {250, 212, 96},
+				{X: 960, Y: 55}: {132, 178, 175}, {X: 1220, Y: 55}: {132, 178, 175},
+				{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 95}: {68, 92, 92}, {X: 1890, Y: 450}: {132, 178, 175},
+				{X: 1500, Y: 300}: {248, 224, 132}, {X: 1500, Y: 700}: {248, 224, 132}, {X: 20, Y: 450}: {132, 178, 175},
+				{X: 110, Y: 62}: {52, 72, 74}, {X: 420, Y: 62}: {250, 212, 96},
 			},
 			wantMove: &uinav.Point{X: 200, Y: 62}, wantClick: true,
+		},
+		{
+			name: "star-voyage-lb-wrap",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 1280, Y: 988}: {244, 200, 93}, {X: 1605, Y: 988}: {244, 200, 93},
+				{X: 1742, Y: 888}: {55, 50, 48}, {X: 1834, Y: 62}: {255, 250, 218},
+				{X: 56, Y: 267}: {255, 250, 218}, {X: 56, Y: 437}: {55, 46, 43},
+				{X: 56, Y: 600}: {55, 46, 43}, {X: 56, Y: 850}: {55, 46, 43}, {X: 56, Y: 1005}: {55, 46, 43},
+			},
+			wantMove: &uinav.Point{X: 220, Y: 1005}, wantClick: true,
 		},
 	}
 	for _, tc := range cases {
@@ -158,5 +170,73 @@ func TestNavigationLBPrevTabWinsOverToolRingAcrossPages(t *testing.T) {
 				t.Fatalf("held LB leaked toolRing on %s: %+v", tc.name, held)
 			}
 		})
+	}
+}
+
+type mutableCursorFixture struct {
+	pixels map[uinav.Point]uinav.RGB
+	cursor uinav.Point
+}
+
+func (f *mutableCursorFixture) Window() uinav.Window {
+	return uinav.Window{ID: 21, Client: uinav.Client{Width: 1920, Height: 1080}, Cursor: f.cursor, CursorVisible: true}
+}
+
+func (*mutableCursorFixture) OwnsCursor(window uinav.Window) bool {
+	return window.Cursor.X >= 0 && window.Cursor.X < window.Client.Width &&
+		window.Cursor.Y >= 0 && window.Cursor.Y < window.Client.Height
+}
+
+func (f *mutableCursorFixture) Sample(_ uinav.Window, points []uinav.Point) ([]uinav.RGB, bool) {
+	out := make([]uinav.RGB, len(points))
+	for i, pt := range points {
+		out[i] = f.pixels[pt]
+	}
+	return out, true
+}
+
+func TestPhoneAcceptDriftFallsBackToCursorClick(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desktop := &mutableCursorFixture{
+		cursor: uinav.Point{X: 960, Y: 540},
+		pixels: map[uinav.Point]uinav.RGB{
+			{X: 450, Y: 140}: {236, 234, 213},
+			{X: 200, Y: 922}: {65, 64, 60},
+			{X: 700, Y: 922}: {65, 64, 60},
+			{X: 450, Y: 956}: {65, 64, 60},
+		},
+	}
+	engine := NewEngine()
+	engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+	settings := config.Defaults()
+	now := time.Unix(20, 0)
+
+	// Press DPadDown on phone without pressing View first.
+	out := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"dpadDown": true}}, settings, true, now)
+	if out.Navigation.Move == nil || *out.Navigation.Move != (uinav.Point{X: 659, Y: 486}) || out.Navigation.Click {
+		t.Fatalf("phone DPadDown did not snap without View: %+v", out.Navigation)
+	}
+	desktop.cursor = *out.Navigation.Move
+
+	// Release DPadDown, then move cursor >6px away with right stick and press A (south).
+	now = now.Add(20 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+	desktop.cursor = uinav.Point{X: 700, Y: 520}
+	now = now.Add(20 * time.Millisecond)
+	out = engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"south": true}}, settings, true, now)
+	if out.Navigation.Click {
+		t.Fatalf("drifted cursor should not produce synthetic nav click: %+v", out.Navigation)
+	}
+	gotLeftDown := false
+	for _, ev := range out.Events {
+		if ev.Action == "MOUSE_LEFT" && ev.Down {
+			gotLeftDown = true
+		}
+	}
+	if !gotLeftDown {
+		t.Fatalf("drifted Accept was swallowed instead of falling back to cursor MOUSE_LEFT: events=%+v", out.Events)
 	}
 }
