@@ -110,8 +110,7 @@
         {"id":"shop-3","point":{"at":"top-center","dx":42,"dy":60},"highlight":{"point":{"at":"top-center","dx":42,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
         {"id":"shop-4","point":{"at":"top-center","dx":126,"dy":60},"highlight":{"point":{"at":"top-center","dx":126,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}}
       ],
-      "scrollTarget": {"at":"center","dx":0,"dy":60},
-      "scrollWithRight": true
+      "scrollTarget": {"at":"center","dx":0,"dy":60}
     },
     {
       "id": "footprints",
@@ -146,8 +145,7 @@
         {"id":"cat_6","point":{"at":"top-left","dx":118,"dy":1022}}
       ],
       "scrollTarget": {"at":"center","dx":100,"dy":0},
-      "scrollRedirectX": 280,
-      "scrollWithRight": true
+      "scrollRedirectX": 280
     },
     {
       "id": "star_voyage",

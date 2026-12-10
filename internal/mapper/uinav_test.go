@@ -240,3 +240,128 @@ func TestPhoneAcceptDriftFallsBackToCursorClick(t *testing.T) {
 		t.Fatalf("drifted Accept was swallowed instead of falling back to cursor MOUSE_LEFT: events=%+v", out.Events)
 	}
 }
+
+func TestAutoGridAndMenusKeepLeftWheelAndRightStickY(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name           string
+		pixels         map[uinav.Point]uinav.RGB
+		startCursor    uinav.Point
+		triggerButton  string
+		wantFirstMove  uinav.Point
+		wantScrollMove *uinav.Point
+	}{
+		{
+			name: "phone-auto-grid",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 450, Y: 140}: {236, 234, 213},
+				{X: 200, Y: 922}: {65, 64, 60},
+				{X: 700, Y: 922}: {65, 64, 60},
+				{X: 450, Y: 956}: {65, 64, 60},
+			},
+			startCursor:    uinav.Point{X: 960, Y: 540},
+			triggerButton:  "dpadDown",
+			wantFirstMove:  uinav.Point{X: 659, Y: 486},
+			wantScrollMove: &uinav.Point{X: 450, Y: 520},
+		},
+		{
+			name: "settings-auto-grid",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 77, Y: 216}: {238, 236, 213}, {X: 1843, Y: 216}: {238, 236, 213},
+				{X: 755, Y: 67}: {62, 61, 57}, {X: 1165, Y: 67}: {59, 58, 54},
+				{X: 960, Y: 32}: {43, 42, 38}, {X: 960, Y: 102}: {61, 60, 56},
+				{X: 960, Y: 67}: {250, 215, 99},
+			},
+			startCursor:    uinav.Point{X: 960, Y: 67},
+			triggerButton:  "dpadRight",
+			wantFirstMove:  uinav.Point{X: 1043, Y: 67},
+			wantScrollMove: nil,
+		},
+		{
+			name: "footprints",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 960, Y: 55}: {132, 178, 175}, {X: 1220, Y: 55}: {132, 178, 175},
+				{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 95}: {68, 92, 92}, {X: 1890, Y: 450}: {132, 178, 175},
+				{X: 110, Y: 62}: {244, 200, 93}, {X: 420, Y: 62}: {68, 92, 92},
+			},
+			startCursor:    uinav.Point{X: 99, Y: 262},
+			triggerButton:  "dpadDown",
+			wantFirstMove:  uinav.Point{X: 100, Y: 349},
+			wantScrollMove: &uinav.Point{X: 1060, Y: 540},
+		},
+		{
+			name: "shop",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 340, Y: 55}: {229, 226, 211}, {X: 1250, Y: 55}: {230, 228, 207}, {X: 200, Y: 1045}: {237, 235, 214},
+				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {65, 64, 59}, {X: 1002, Y: 60}: {238, 200, 95},
+			},
+			startCursor:    uinav.Point{X: 960, Y: 540},
+			triggerButton:  "rb",
+			wantFirstMove:  uinav.Point{X: 1086, Y: 60},
+			wantScrollMove: &uinav.Point{X: 960, Y: 600},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			desktop := &mutableCursorFixture{cursor: tc.startCursor, pixels: tc.pixels}
+			engine := NewEngine()
+			engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+			settings := config.Defaults()
+			now := time.Unix(30, 0)
+
+			// Trigger page detection (and auto-grid on phone/settings).
+			out := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{tc.triggerButton: true}}, settings, true, now)
+			if out.Navigation.Move == nil || *out.Navigation.Move != tc.wantFirstMove {
+				t.Fatalf("%s trigger move = %v, want %v", tc.name, out.Navigation.Move, tc.wantFirstMove)
+			}
+			desktop.cursor = *out.Navigation.Move
+
+			// Release trigger, then push RightY: mapper must output non-zero MouseY and zero Wheel.
+			now = now.Add(8 * time.Millisecond)
+			engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+			gotMouseY := false
+			for range 20 {
+				now = now.Add(4 * time.Millisecond)
+				out = engine.Step(model.GamepadState{CursorVisible: true, Axes: [4]float64{0, 0, 0, -1}}, settings, true, now)
+				if out.Navigation.Wheel != 0 {
+					t.Fatalf("%s hijacked RightY into Wheel: %+v", tc.name, out.Navigation)
+				}
+				if out.MouseY != 0 {
+					gotMouseY = true
+				}
+			}
+			if !gotMouseY {
+				t.Fatalf("%s zeroed out RightY MouseY movement", tc.name)
+			}
+
+			// Push LeftY: must emit Wheel without hijacking RightY.
+			gotWheel := false
+			for range 50 {
+				now = now.Add(4 * time.Millisecond)
+				out = engine.Step(model.GamepadState{CursorVisible: true, Axes: [4]float64{0, -1, 0, 0}}, settings, true, now)
+				if out.Navigation.Wheel != 0 {
+					if out.Navigation.Wheel != -120 {
+						t.Fatalf("%s wheel = %d, want -120", tc.name, out.Navigation.Wheel)
+					}
+					if tc.wantScrollMove == nil {
+						if out.Navigation.Move != nil {
+							t.Fatalf("%s unexpectedly moved cursor on scroll: %v", tc.name, *out.Navigation.Move)
+						}
+					} else if out.Navigation.Move == nil || *out.Navigation.Move != *tc.wantScrollMove {
+						t.Fatalf("%s scroll move = %v, want %v", tc.name, out.Navigation.Move, *tc.wantScrollMove)
+					}
+					gotWheel = true
+					break
+				}
+			}
+			if !gotWheel {
+				t.Fatalf("%s did not produce wheel from LeftY", tc.name)
+			}
+		})
+	}
+}

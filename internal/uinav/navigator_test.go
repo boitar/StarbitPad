@@ -72,24 +72,40 @@ func TestExternalClickInvalidatesDebouncedTab(t *testing.T) {
 		t.Fatalf("external mouse click did not invalidate capture: calls=%d", h.desktop.calls)
 	}
 
-	// 2. Within 180ms after a synthetic click, MouseDown does not reset page/node; outside 180ms it resets normally.
+	// 2. Within 80ms after a synthetic click, its own MouseDown does not reset page/node;
+	// as soon as MouseDown -> !MouseDown release is observed, selfClickUntil clears immediately
+	// so a real user click right afterward (even still within 80ms) resets state normally.
 	h2 := newHarness(t, footprintsPixels())
 	h2.desktop.window.Cursor = Point{99, 262}
 	assertMove(t, h2.press(DPadDown), Point{100, 349}, true) // 02 (index 2)
 	h2.desktop.window.MouseDown = true
 	h2.step(Controls{}, 20*time.Millisecond)
+	if h2.nav.page == nil || h2.nav.node != 2 {
+		t.Fatalf("synthetic MouseDown inside 80ms reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+	}
 	h2.desktop.window.MouseDown = false
 	h2.step(Controls{}, 20*time.Millisecond)
 	if h2.nav.page == nil || h2.nav.node != 2 {
-		t.Fatalf("synthetic MouseDown inside 180ms reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+		t.Fatalf("synthetic MouseUp reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
 	}
-	// Real user click after selfClickUntil (>180ms) must reset page and node.
-	h2.step(Controls{}, 150*time.Millisecond)
+	// Real user click 10ms after synthetic release (total 50ms < 80ms) must still reset page and node.
 	h2.desktop.window.MouseDown = true
-	h2.step(Controls{}, time.Millisecond)
+	h2.step(Controls{}, 10*time.Millisecond)
 	h2.desktop.window.MouseDown = false
-	if h2.nav.page != nil || h2.nav.node != -1 {
-		t.Fatalf("real user click outside selfClickUntil did not reset state: page=%v node=%d", h2.nav.page, h2.nav.node)
+	if h2.nav.page != nil || h2.nav.node != -1 || h2.nav.tab != -1 {
+		t.Fatalf("real user click after synthetic release did not reset state: page=%v node=%d tab=%d", h2.nav.page, h2.nav.node, h2.nav.tab)
+	}
+
+	// 3. Even if the synthetic MouseDown was too brief to observe, the 80ms guard expires cleanly.
+	h3 := newHarness(t, footprintsPixels())
+	h3.desktop.window.Cursor = Point{99, 262}
+	assertMove(t, h3.press(DPadDown), Point{100, 349}, true)
+	h3.step(Controls{}, 85*time.Millisecond)
+	h3.desktop.window.MouseDown = true
+	h3.step(Controls{}, time.Millisecond)
+	h3.desktop.window.MouseDown = false
+	if h3.nav.page != nil || h3.nav.node != -1 || h3.nav.tab != -1 {
+		t.Fatalf("real user click after 80ms window did not reset state: page=%v node=%d tab=%d", h3.nav.page, h3.nav.node, h3.nav.tab)
 	}
 }
 
@@ -121,8 +137,17 @@ func TestPhoneGridToDockAndScrollTarget(t *testing.T) {
 	assertMove(t, h.press(DPadDown), Point{554, 922}, false)
 	assertMove(t, h.press(DPadUp), Point{520, 650}, false)
 	count := h.desktop.calls
-	for range 50 {
+	for range 40 {
 		result := h.step(Controls{RightY: -1}, 4*time.Millisecond)
+		if result.Wheel != 0 || result.UseRightY {
+			t.Fatalf("phone grid hijacked right stick: %+v", result)
+		}
+	}
+	for range 50 {
+		result := h.step(Controls{LeftY: -1}, 4*time.Millisecond)
+		if result.UseRightY {
+			t.Fatalf("phone grid set UseRightY during left-stick scroll: %+v", result)
+		}
 		if result.Wheel != 0 {
 			assertMove(t, result, Point{450, 520}, false)
 			if result.Wheel != -120 || h.desktop.calls != count {
@@ -131,7 +156,7 @@ func TestPhoneGridToDockAndScrollTarget(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("phone grid did not scroll")
+	t.Fatal("phone grid did not scroll with left stick")
 }
 
 func TestPhoneDirectDPadWithoutViewAndAcceptTolerance(t *testing.T) {
@@ -229,8 +254,17 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 	assertMove(t, h.press(DPadDown), Point{0, 549}, true) // 02 (100, 349)
 	simSelfClick()
 	captures, wheels := h.desktop.calls, 0
-	for range 100 {
+	for range 40 {
 		result := h.step(Controls{RightY: 1}, 4*time.Millisecond)
+		if result.Wheel != 0 || result.UseRightY {
+			t.Fatalf("footprints hijacked right stick: %+v", result)
+		}
+	}
+	for range 100 {
+		result := h.step(Controls{LeftY: 1}, 4*time.Millisecond)
+		if result.UseRightY {
+			t.Fatalf("footprints set UseRightY during left-stick scroll: %+v", result)
+		}
 		if result.Wheel == 0 {
 			continue
 		}
@@ -239,7 +273,7 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 		} else if result.Move != nil {
 			t.Fatalf("wheel inside main region forced a second snap: %+v", result)
 		}
-		if result.Wheel != 120 || !result.UseRightY {
+		if result.Wheel != 120 {
 			t.Fatalf("wrong wheel intent: %+v", result)
 		}
 		wheels++
@@ -370,8 +404,17 @@ func TestShopTabsAndScrollTarget(t *testing.T) {
 	h.desktop.pixels[Point{1086, 60}] = RGB{238, 200, 95}
 	assertMove(t, h.press(LB), Point{1002, 60}, true)
 	captures := h.desktop.calls
-	for range 45 {
+	for range 40 {
 		result := h.step(Controls{RightY: 1}, 4*time.Millisecond)
+		if result.Wheel != 0 || result.UseRightY {
+			t.Fatalf("shop hijacked right stick: %+v", result)
+		}
+	}
+	for range 45 {
+		result := h.step(Controls{LeftY: 1}, 4*time.Millisecond)
+		if result.UseRightY {
+			t.Fatalf("shop set UseRightY during left-stick scroll: %+v", result)
+		}
 		if result.Wheel == 120 {
 			assertMove(t, result, Point{960, 600}, false)
 			if h.desktop.calls != captures {
@@ -380,7 +423,7 @@ func TestShopTabsAndScrollTarget(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("shop did not scroll with right stick")
+	t.Fatal("shop did not scroll with left stick")
 }
 
 func TestManualGridClickRequiresUnmovedSnapAndFocus(t *testing.T) {
@@ -446,4 +489,167 @@ func TestBlackCaptureAndHeldInputsCannotClick(t *testing.T) {
 	if h.nav.grid || h.desktop.calls != 1 {
 		t.Fatalf("held d-pad resampled or long View toggled: grid=%v calls=%d", h.nav.grid, h.desktop.calls)
 	}
+}
+
+func TestAutoGridPhoneAndSettingsPreserveLeftWheelAndRightStick(t *testing.T) {
+	t.Run("phone auto grid", func(t *testing.T) {
+		h := newHarness(t, phonePixels())
+		h.desktop.window.Cursor = Point{960, 540}
+		first := h.press(DPadDown)
+		if !first.Grid {
+			t.Fatalf("phone D-pad did not auto-activate grid: %+v", first)
+		}
+		assertMove(t, first, Point{659, 486}, false)
+		h.step(Controls{}, 4*time.Millisecond)
+		for range 40 {
+			res := h.step(Controls{RightY: 1}, 4*time.Millisecond)
+			if res.UseRightY || res.Wheel != 0 {
+				t.Fatalf("phone auto-grid hijacked RightY: %+v", res)
+			}
+		}
+		scrolled := false
+		for range 50 {
+			res := h.step(Controls{LeftY: -1}, 4*time.Millisecond)
+			if res.UseRightY {
+				t.Fatalf("phone auto-grid set UseRightY on LeftY scroll: %+v", res)
+			}
+			if res.Wheel != 0 {
+				assertMove(t, res, Point{450, 520}, false)
+				if res.Wheel != -120 {
+					t.Fatalf("phone wheel = %d, want -120", res.Wheel)
+				}
+				scrolled = true
+				break
+			}
+		}
+		if !scrolled {
+			t.Fatal("phone auto-grid failed to scroll with LeftY")
+		}
+	})
+
+	t.Run("settings auto grid without scrollTarget", func(t *testing.T) {
+		h := newHarness(t, settingsPixels())
+		h.desktop.window.Cursor = Point{960, 67}
+		first := h.press(DPadRight)
+		if !first.Grid {
+			t.Fatalf("settings D-pad did not auto-activate grid: %+v", first)
+		}
+		assertMove(t, first, Point{1043, 67}, false)
+		h.step(Controls{}, 4*time.Millisecond)
+		// Move cursor freely over the settings list and confirm RightY is never hijacked.
+		h.desktop.window.Cursor = Point{960, 540}
+		for range 40 {
+			res := h.step(Controls{RightY: -1}, 4*time.Millisecond)
+			if res.UseRightY || res.Wheel != 0 {
+				t.Fatalf("settings auto-grid hijacked RightY: %+v", res)
+			}
+		}
+		// LeftY scrolls directly at the current cursor position without moving cursor.
+		scrolled := false
+		for range 50 {
+			res := h.step(Controls{LeftY: -1}, 4*time.Millisecond)
+			if res.UseRightY {
+				t.Fatalf("settings auto-grid set UseRightY on LeftY scroll: %+v", res)
+			}
+			if res.Wheel != 0 {
+				if res.Move != nil || res.Wheel != -120 {
+					t.Fatalf("settings scroll moved cursor or wrong wheel: %+v", res)
+				}
+				scrolled = true
+				break
+			}
+		}
+		if !scrolled {
+			t.Fatal("settings auto-grid failed to scroll with LeftY at current cursor position")
+		}
+	})
+}
+
+func TestRapidRepeatedGesturesWithinDebounceWindow(t *testing.T) {
+	pressGap := func(h *navHarness, button Buttons, gap time.Duration) Decision {
+		releaseStep := 10 * time.Millisecond
+		if gap <= releaseStep {
+			releaseStep = gap / 2
+		}
+		h.step(Controls{}, releaseStep)
+		return h.step(Controls{Buttons: button}, gap-releaseStep)
+	}
+
+	t.Run("phone rapid 60ms and 50ms dpad", func(t *testing.T) {
+		h := newHarness(t, phonePixels())
+		h.desktop.window.Cursor = Point{242, 322} // shop
+		assertMove(t, h.press(DPadRight), Point{381, 322}, false)
+		calls := h.desktop.calls
+		// 60ms later (<120ms debounce): must advance using cached page, not swallow input.
+		assertMove(t, pressGap(h, DPadRight, 60*time.Millisecond), Point{520, 322}, false)
+		if h.desktop.calls != calls {
+			t.Fatalf("60ms repeated DPadRight resampled unnecessarily: calls=%d want %d", h.desktop.calls, calls)
+		}
+		// 60ms later again (120ms total): advances smoothly to footprints.
+		assertMove(t, pressGap(h, DPadRight, 60*time.Millisecond), Point{659, 322}, false)
+
+		// Three rapid DPadDown presses 50ms apart (all within one 120ms cache window).
+		assertMove(t, pressGap(h, DPadDown, 50*time.Millisecond), Point{659, 486}, false)
+		downCalls := h.desktop.calls
+		assertMove(t, pressGap(h, DPadDown, 50*time.Millisecond), Point{659, 650}, false)
+		assertMove(t, pressGap(h, DPadDown, 50*time.Millisecond), Point{658, 922}, false)
+		if h.desktop.calls != downCalls {
+			t.Fatalf("50ms repeated DPadDown resampled unnecessarily: calls=%d want %d", h.desktop.calls, downCalls)
+		}
+	})
+
+	t.Run("settings rapid dpad and rapid RB tab wrap", func(t *testing.T) {
+		h := newHarness(t, settingsPixels())
+		h.desktop.window.Cursor = Point{960, 67} // audio
+		assertMove(t, h.press(DPadRight), Point{1043, 67}, false)
+		calls := h.desktop.calls
+		assertMove(t, pressGap(h, DPadRight, 50*time.Millisecond), Point{1126, 67}, false)
+		assertMove(t, pressGap(h, DPadRight, 50*time.Millisecond), Point{1834, 67}, false)
+		if h.desktop.calls != calls {
+			t.Fatalf("50ms repeated settings DPadRight resampled: calls=%d want %d", h.desktop.calls, calls)
+		}
+
+		// Rapid RB presses within 120ms advance through tabs and wrap using tracked tab index.
+		hTabs := newHarness(t, settingsPixels())
+		assertMove(t, hTabs.press(RB), Point{1043, 67}, true) // audio(2) -> chat(3)
+		tabCalls := hTabs.desktop.calls
+		assertMove(t, pressGap(hTabs, RB, 50*time.Millisecond), Point{1126, 67}, true) // chat(3) -> account(4)
+		assertMove(t, pressGap(hTabs, RB, 50*time.Millisecond), Point{793, 67}, true)  // account(4) -> controls(0)
+		if hTabs.desktop.calls != tabCalls {
+			t.Fatalf("50ms repeated RB resampled: calls=%d want %d", hTabs.desktop.calls, tabCalls)
+		}
+	})
+
+	t.Run("footprints rapid 60ms dpad with synthetic click releases", func(t *testing.T) {
+		h := newHarness(t, footprintsPixels())
+		h.desktop.window.Cursor = Point{99, 262} // 01
+		simSelfClickGap := func(button Buttons) Decision {
+			h.desktop.window.MouseDown = true
+			h.step(Controls{}, 15*time.Millisecond)
+			h.desktop.window.MouseDown = false
+			h.step(Controls{}, 15*time.Millisecond)
+			return h.step(Controls{Buttons: button}, 30*time.Millisecond) // total 60ms since last press
+		}
+		assertMove(t, h.press(DPadDown), Point{100, 349}, true) // 02
+		assertMove(t, simSelfClickGap(DPadDown), Point{100, 427}, true)
+		assertMove(t, simSelfClickGap(DPadDown), Point{101, 511}, true)
+		assertMove(t, simSelfClickGap(DPadDown), Point{116, 604}, true)
+	})
+
+	t.Run("star_voyage rapid 50ms dpad advances without redundant boundary click", func(t *testing.T) {
+		h := newHarness(t, starVoyagePixels(0))
+		assertMove(t, h.press(DPadDown), Point{220, 437}, true) // banner-2
+		calls := h.desktop.calls
+		assertMove(t, pressGap(h, DPadDown, 50*time.Millisecond), Point{220, 600}, true) // banner-3
+		assertMove(t, pressGap(h, DPadDown, 50*time.Millisecond), Point{220, 850}, true) // banner-4
+		if h.desktop.calls != calls {
+			t.Fatalf("50ms repeated star_voyage DPadDown resampled: calls=%d want %d", h.desktop.calls, calls)
+		}
+		// Advance to last banner-5 and verify an immediate repeat at boundary emits no redundant click.
+		h2 := newHarness(t, starVoyagePixels(3))
+		assertMove(t, h2.press(DPadDown), Point{220, 1005}, true) // banner-5
+		if boundary := pressGap(h2, DPadDown, 50*time.Millisecond); boundary.Click || boundary.Move != nil || boundary.Consumed&DPadDown == 0 {
+			t.Fatalf("rapid DPadDown at last banner emitted redundant click: %+v", boundary)
+		}
+	})
 }
