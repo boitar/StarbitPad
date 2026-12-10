@@ -37,11 +37,12 @@ func TestPreviewSettingsAppliesDerivedCameraValuesWithoutSaving(t *testing.T) {
 	next.CameraLevel = 10
 	next.CursorLevel = 10
 	next.CameraMode = "linear"
+	next.QuickMenu.Opacity = 0.58
 	if err := c.PreviewSettings(next); err != nil {
 		t.Fatal(err)
 	}
 	got := c.Snapshot().Settings
-	if got.CameraSensitivity != 11000 || got.CursorSpeed != 5500 || got.ResponseCurve != 1 {
+	if got.CameraSensitivity != 11000 || got.CursorSpeed != 5500 || got.ResponseCurve != 1 || got.QuickMenu.Opacity != 0.58 {
 		t.Fatalf("preview settings did not reach the engine immediately: %+v", got)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

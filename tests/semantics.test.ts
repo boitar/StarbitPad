@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { catalog, actionLabel, bindingFor, bindingLabel, controlValues, presetLayers } from "../src/semantics";
+import { catalog, actionLabel, bindingFor, bindingLabel, controlValues, defaultSettings, presetLayers } from "../src/semantics";
 
 test("all presets, layers, and 18 controls share exact actions and semantic labels", () => {
 	const expected: Record<string, Record<string, { key: string; mode: string }>> = {
@@ -95,4 +95,7 @@ test("game-style camera and cursor levels preserve their exact scale", () => {
     expect(controlValues({ cameraMode: id, cameraLevel: 5, cursorLevel: 5 })).toEqual({ cameraSensitivity: 3800, cursorSpeed: 2000, responseCurve: catalog.cameraModes[id].curve });
   }
   expect(actionLabel("hold_alt_cursor")).toBe("按住光标");
+  expect(defaultSettings.schemaVersion).toBe(9);
+  expect(defaultSettings.quickMenu.style).toBe("direct");
+  expect(defaultSettings.quickMenu.opacity).toBe(0.76);
 });

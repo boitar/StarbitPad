@@ -61,6 +61,9 @@ try {
     Assert-NativeSuccess 'TypeScript 类型检查'
     go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.7 vet .
     Assert-NativeSuccess 'MyGo 静态检查'
+    $sysoPath = Join-Path $project 'starbitpad_windows_amd64.syso'
+    go run (Join-Path $project 'scripts\gen_winres.go') -ico (Join-Path $project 'assets\icons\starbitpad.ico') -out $sysoPath
+    Assert-NativeSuccess '生成 Windows 图标资源 (.syso)'
     bun run build -platform windows/amd64 -skip-installer
     Assert-NativeSuccess 'MyGo Windows amd64 构建'
 
@@ -172,6 +175,9 @@ try {
     if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force }
     Get-FileHash -LiteralPath $zip -Algorithm SHA256
 } finally {
+    if ($sysoPath -and (Test-Path -LiteralPath $sysoPath)) {
+        Remove-Item -LiteralPath $sysoPath -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
     foreach ($variable in $savedVariables.GetEnumerator()) {
         [Environment]::SetEnvironmentVariable($variable.Key, $variable.Value, 'Process')

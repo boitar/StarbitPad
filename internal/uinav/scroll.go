@@ -6,15 +6,16 @@ import (
 )
 
 const (
-	wheelDeadzone = 0.24
-	wheelRate     = 12
-	wheelDelta    = 120
+	wheelDeadzone  = 0.24
+	wheelMinSpeed  = 120.0
+	wheelMaxSpeed  = 660.0
+	wheelSubDetent = 24
 )
 
 type WheelAccumulator struct {
-	at       time.Time
-	velocity float64
-	fraction float64
+	at    time.Time
+	dir   int
+	units float64
 }
 
 func wheelAxis(axis float64) bool {
@@ -26,19 +27,25 @@ func (w *WheelAccumulator) Step(axis float64, now time.Time) int {
 		*w = WheelAccumulator{}
 		return 0
 	}
-	if w.at.IsZero() || now.Before(w.at) {
-		*w = WheelAccumulator{at: now}
+	dir := 1
+	if axis < 0 {
+		dir = -1
+	}
+	if w.at.IsZero() || now.Before(w.at) || w.dir != dir {
+		*w = WheelAccumulator{at: now, dir: dir}
 		return 0
 	}
 	dt := min(now.Sub(w.at), 50*time.Millisecond).Seconds()
 	w.at = now
-	target := math.Copysign((min(math.Abs(axis), 1)-wheelDeadzone)/(1-wheelDeadzone)*wheelRate, axis)
-	if w.velocity*target < 0 {
-		w.velocity, w.fraction = 0, 0
+	mag := (min(math.Abs(axis), 1) - wheelDeadzone) / (1 - wheelDeadzone)
+	speed := wheelMinSpeed + (wheelMaxSpeed-wheelMinSpeed)*(0.25*mag+0.75*mag*mag)
+	w.units += speed * dt
+	if w.units < wheelSubDetent {
+		return 0
 	}
-	w.velocity += (target - w.velocity) * (1 - math.Exp(-dt/0.035))
-	w.fraction += w.velocity * dt
-	detents := math.Trunc(w.fraction)
-	w.fraction -= detents
-	return int(detents) * wheelDelta
+	w.units -= wheelSubDetent
+	if w.units >= wheelSubDetent {
+		w.units = math.Mod(w.units, wheelSubDetent)
+	}
+	return dir * wheelSubDetent
 }

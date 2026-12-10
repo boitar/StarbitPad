@@ -109,6 +109,75 @@ func TestExternalClickInvalidatesDebouncedTab(t *testing.T) {
 	}
 }
 
+func TestRealUserClickWithin30msOfSyntheticClickInvalidates500msCache(t *testing.T) {
+	t.Run("different position within 30ms invalidates cache and detects new page", func(t *testing.T) {
+		h := newHarness(t, footprintsPixels())
+		h.desktop.window.Cursor = Point{99, 262}
+		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
+		calls := h.desktop.calls
+
+		// 30ms later (well inside 80ms selfClickWindow and 500ms directional cache),
+		// real user clicks elsewhere (>2px away) and switches page to phone.
+		h.desktop.window.Cursor = Point{520, 486}
+		h.desktop.pixels = phonePixels()
+		h.desktop.window.MouseDown = true
+		h.step(Controls{}, 30*time.Millisecond)
+		if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 {
+			t.Fatalf("displaced user click inside 80ms did not reset state: page=%v node=%d tab=%d", h.nav.page, h.nav.node, h.nav.tab)
+		}
+		h.desktop.window.MouseDown = false
+		h.step(Controls{}, 10*time.Millisecond)
+
+		// Pressing a different direction within 500ms must re-sample instead of reusing footprints cache.
+		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
+		if h.desktop.calls != calls+1 {
+			t.Fatalf("500ms cache survived displaced user click: calls=%d want %d", h.desktop.calls, calls+1)
+		}
+		assertMove(t, res, Point{659, 486}, false) // phone star-bay node
+		if h.nav.page == nil || h.nav.page.ID != "phone" {
+			t.Fatalf("new page not detected after displaced click: page=%v", h.nav.page)
+		}
+	})
+
+	t.Run("second click within 30ms at same position invalidates cache and detects new page", func(t *testing.T) {
+		h := newHarness(t, footprintsPixels())
+		h.desktop.window.Cursor = Point{99, 262}
+		assertMove(t, h.press(DPadDown), Point{100, 349}, true)
+		calls := h.desktop.calls
+
+		// First MouseDown at exact selfClickPos (within 2px) is consumed as the synthetic click.
+		h.desktop.window.Cursor = Point{101, 350} // sqrt(2) <= 2px
+		h.desktop.window.MouseDown = true
+		h.step(Controls{}, 10*time.Millisecond)
+		if h.nav.page == nil || h.nav.node != 2 {
+			t.Fatalf("synthetic MouseDown within 2px unexpectedly reset state: page=%v node=%d", h.nav.page, h.nav.node)
+		}
+		h.desktop.window.MouseDown = false
+		h.step(Controls{}, 10*time.Millisecond)
+
+		// Second click 10ms later (total 30ms < 80ms) at the exact same position must be treated as real user input.
+		h.desktop.pixels = phonePixels()
+		h.desktop.window.MouseDown = true
+		h.step(Controls{}, 10*time.Millisecond)
+		if h.nav.page != nil || h.nav.node != -1 || h.nav.tab != -1 {
+			t.Fatalf("second click within 30ms did not reset state: page=%v node=%d tab=%d", h.nav.page, h.nav.node, h.nav.tab)
+		}
+		h.desktop.window.MouseDown = false
+		h.desktop.window.Cursor = Point{242, 322}
+		h.step(Controls{}, 10*time.Millisecond)
+
+		// Next directional press within 500ms must re-sample and detect phone.
+		res := h.step(Controls{Buttons: DPadRight}, 10*time.Millisecond)
+		if h.desktop.calls != calls+1 {
+			t.Fatalf("500ms cache survived second user click: calls=%d want %d", h.desktop.calls, calls+1)
+		}
+		assertMove(t, res, Point{381, 322}, false)
+		if h.nav.page == nil || h.nav.page.ID != "phone" {
+			t.Fatalf("new page not detected after second click: page=%v", h.nav.page)
+		}
+	})
+}
+
 func TestEventsListAndTabBoundary(t *testing.T) {
 	h := newHarness(t, eventsPixels())
 	assertMove(t, h.press(DPadDown), Point{215, 443}, true)
@@ -150,8 +219,8 @@ func TestPhoneGridToDockAndScrollTarget(t *testing.T) {
 		}
 		if result.Wheel != 0 {
 			assertMove(t, result, Point{450, 520}, false)
-			if result.Wheel != -120 || h.desktop.calls != count {
-				t.Fatalf("wheel = %d, captures = %d, want -120 and %d", result.Wheel, h.desktop.calls, count)
+			if result.Wheel != -wheelSubDetent || h.desktop.calls != count {
+				t.Fatalf("wheel = %d, captures = %d, want %d and %d", result.Wheel, h.desktop.calls, -wheelSubDetent, count)
 			}
 			return
 		}
@@ -229,7 +298,7 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 	dailyScrolled := false
 	for range 60 {
 		result := h.step(Controls{LeftY: 1}, 4*time.Millisecond)
-		if result.Wheel == 120 {
+		if result.Wheel == wheelSubDetent {
 			dailyScrolled = true
 			break
 		}
@@ -273,7 +342,7 @@ func TestFootprintsTabsCategoriesAndSidebarScroll(t *testing.T) {
 		} else if result.Move != nil {
 			t.Fatalf("wheel inside main region forced a second snap: %+v", result)
 		}
-		if result.Wheel != 120 {
+		if result.Wheel != wheelSubDetent {
 			t.Fatalf("wrong wheel intent: %+v", result)
 		}
 		wheels++
@@ -363,7 +432,7 @@ func TestStarVoyageBannersTabsNodesScrollAndSafeGacha(t *testing.T) {
 		result := h.step(Controls{LeftY: 1}, 4*time.Millisecond)
 		if result.Wheel != 0 {
 			assertMove(t, result, Point{220, 560}, false)
-			if result.Wheel != 120 || result.UseRightY || h.desktop.calls != captures {
+			if result.Wheel != wheelSubDetent || result.UseRightY || h.desktop.calls != captures {
 				t.Fatalf("star_voyage scroll = %+v, calls=%d (want %d)", result, h.desktop.calls, captures)
 			}
 			scrolled = true
@@ -417,7 +486,7 @@ func TestShopTabsAndScrollTarget(t *testing.T) {
 		if result.UseRightY {
 			t.Fatalf("shop set UseRightY during left-stick scroll: %+v", result)
 		}
-		if result.Wheel == 120 {
+		if result.Wheel == wheelSubDetent {
 			assertMove(t, result, Point{960, 600}, false)
 			if h.desktop.calls != captures {
 				t.Fatal("wheel sampled pixels")
@@ -517,8 +586,8 @@ func TestAutoGridPhoneAndSettingsPreserveLeftWheelAndRightStick(t *testing.T) {
 			}
 			if res.Wheel != 0 {
 				assertMove(t, res, Point{450, 520}, false)
-				if res.Wheel != -120 {
-					t.Fatalf("phone wheel = %d, want -120", res.Wheel)
+				if res.Wheel != -wheelSubDetent {
+					t.Fatalf("phone wheel = %d, want %d", res.Wheel, -wheelSubDetent)
 				}
 				scrolled = true
 				break
@@ -554,7 +623,7 @@ func TestAutoGridPhoneAndSettingsPreserveLeftWheelAndRightStick(t *testing.T) {
 				t.Fatalf("settings auto-grid set UseRightY on LeftY scroll: %+v", res)
 			}
 			if res.Wheel != 0 {
-				if res.Move != nil || res.Wheel != -120 {
+				if res.Move != nil || res.Wheel != -wheelSubDetent {
 					t.Fatalf("settings scroll moved cursor or wrong wheel: %+v", res)
 				}
 				scrolled = true
@@ -735,8 +804,8 @@ func TestEmotesGridNavigationAcceptAndLeftStickScroll(t *testing.T) {
 		}
 		if res.Wheel != 0 {
 			assertMove(t, res, Point{1560, 554}, false)
-			if res.Wheel != -120 || h.desktop.calls != 1 {
-				t.Fatalf("emotes wheel=%d calls=%d, want -120 and 1", res.Wheel, h.desktop.calls)
+			if res.Wheel != -wheelSubDetent || h.desktop.calls != 1 {
+				t.Fatalf("emotes wheel=%d calls=%d, want %d and 1", res.Wheel, h.desktop.calls, -wheelSubDetent)
 			}
 			scrolled = true
 			break
@@ -753,4 +822,158 @@ func TestEmotesGridNavigationAcceptAndLeftStickScroll(t *testing.T) {
 	if !play.Click || play.Move != nil || play.Consumed&Accept == 0 || play.Grid {
 		t.Fatalf("Accept on focused emote did not click cleanly: %+v", play)
 	}
+}
+
+func TestBackpackNavigationTabsScrollAndPopupActionButtons(t *testing.T) {
+	// 1. Grid 4x8 navigation, 6 vertical tabs wrap, and left-stick smooth scroll with free right stick.
+	h := newHarness(t, backpackPixels(0, false))
+	h.desktop.window.Cursor = Point{1384, 153} // r1c1: 1920-536, 153
+	first := h.press(DPadRight)
+	if !first.Grid || len(first.Prompts) != 0 {
+		t.Fatalf("backpack DPadRight = %+v, want Grid=true and 0 prompts", first)
+	}
+	assertMove(t, first, Point{1486, 153}, false)         // r1c2 (1920-434, 153)
+	assertMove(t, h.press(DPadRight), Point{1592, 153}, false) // r1c3 (1920-328, 153)
+	assertMove(t, h.press(DPadRight), Point{1697, 153}, false) // r1c4 (1920-223, 153)
+	assertMove(t, h.press(DPadDown), Point{1697, 255}, false)  // r2c4
+
+	// LB wraps tab 0 -> tab 5 (misc at 1833, 757); RB wraps tab 5 -> tab 0 (consumables at 1833, 325).
+	assertMove(t, h.press(LB), Point{1833, 757}, true)
+	h.desktop.pixels = backpackPixels(5, false)
+	assertMove(t, h.press(RB), Point{1833, 325}, true)
+	h.desktop.pixels = backpackPixels(0, false)
+	assertMove(t, h.press(RB), Point{1833, 411}, true) // tab 1 (plants)
+	h.desktop.pixels = backpackPixels(1, false)
+
+	// Right stick stays free; left stick scrolls smoothly at scrollTarget (1540, 512).
+	for range 40 {
+		res := h.step(Controls{RightY: -1}, 4*time.Millisecond)
+		if res.Wheel != 0 || res.UseRightY {
+			t.Fatalf("backpack hijacked right stick: %+v", res)
+		}
+	}
+	scrolled := false
+	for range 50 {
+		res := h.step(Controls{LeftY: -1}, 4*time.Millisecond)
+		if res.Wheel != 0 {
+			assertMove(t, res, Point{1540, 512}, false)
+			if res.Wheel != -wheelSubDetent {
+				t.Fatalf("backpack wheel = %d, want %d", res.Wheel, -wheelSubDetent)
+			}
+			scrolled = true
+			break
+		}
+	}
+	if !scrolled {
+		t.Fatal("backpack left stick did not scroll")
+	}
+
+	// 2. Detail popup 0 / 1 / 2 / 3 button detection & direct action execution.
+	popupCases := []struct {
+		name         string
+		detailOpen   bool
+		visibleSlots []int
+		wantSlots    []int
+	}{
+		{"0-buttons-closed", false, nil, nil},
+		{"0-buttons-dark-grass-without-card", false, []int{0, 1, 2}, nil},
+		{"0-buttons-card-only", true, nil, nil},
+		{"1-button-slot0", true, []int{0}, []int{0}},
+		{"2-buttons-slot0-slot1", true, []int{0, 1}, []int{0, 1}},
+		{"3-buttons-all", true, []int{0, 1, 2}, []int{0, 1, 2}},
+	}
+	for _, tc := range popupCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ph := newHarness(t, backpackPixels(0, tc.detailOpen, tc.visibleSlots...))
+			ph.desktop.window.Cursor = Point{1384, 153}
+			dec := ph.press(DPadRight)
+			if len(dec.Prompts) != len(tc.wantSlots) {
+				t.Fatalf("prompts = %+v, want slots %v", dec.Prompts, tc.wantSlots)
+			}
+			for i, slot := range tc.wantSlots {
+				if dec.Prompts[i].Slot != slot {
+					t.Fatalf("prompt[%d].Slot = %d, want %d", i, dec.Prompts[i].Slot, slot)
+				}
+			}
+		})
+	}
+
+	// 3. Pressing X (Action0), Y (Action1), LT (Action2) clicks exact pill centers,
+	//    invalidates cache, and invisible slots never consume buttons.
+	t.Run("trigger visible slots and ignore invisible slots", func(t *testing.T) {
+		ph := newHarness(t, backpackPixels(0, true, 0, 1))
+		ph.desktop.window.Cursor = Point{1384, 153}
+		initDec := ph.press(DPadRight)
+		if len(initDec.Prompts) != 2 {
+			t.Fatalf("initial prompts = %+v, want 2", initDec.Prompts)
+		}
+		if initDec.Prompts[0].Anchor != (Point{1244, 712}) || initDec.Prompts[1].Anchor != (Point{1250, 798}) {
+			t.Fatalf("unexpected badge anchors: %+v", initDec.Prompts)
+		}
+		// Slot 2 (LT) is NOT visible -> must NOT consume Action2 or click.
+		noSlot2 := ph.step(Controls{Buttons: Action2}, 20*time.Millisecond)
+		if noSlot2.Click || noSlot2.Move != nil || noSlot2.Consumed&Action2 != 0 {
+			t.Fatalf("invisible slot 2 consumed Action2 or clicked: %+v", noSlot2)
+		}
+		ph.step(Controls{}, 10*time.Millisecond)
+
+		// Slot 0 (X) IS visible -> consumes Action0 and clicks top-right (-787, 712) = (1133, 712).
+		click0 := ph.step(Controls{Buttons: Action0}, 10*time.Millisecond)
+		assertMove(t, click0, Point{1133, 712}, true)
+		if click0.Consumed&Action0 == 0 {
+			t.Fatalf("Action0 was not consumed: %+v", click0)
+		}
+		// Simulate popup now showing all 3 buttons; next step immediately re-polls and exposes slot 2.
+		ph.desktop.pixels = backpackPixels(0, true, 0, 1, 2)
+		refreshed := ph.step(Controls{}, 20*time.Millisecond)
+		if len(refreshed.Prompts) != 3 || refreshed.Prompts[2].Anchor != (Point{1267, 881}) {
+			t.Fatalf("post-click refresh prompts = %+v, want 3 with slot 2 at (1267,881)", refreshed.Prompts)
+		}
+		// Slot 1 (Y) clicks top-right (-781, 798) = (1139, 798).
+		click1 := ph.step(Controls{Buttons: Action1}, 10*time.Millisecond)
+		assertMove(t, click1, Point{1139, 798}, true)
+		if click1.Consumed&Action1 == 0 {
+			t.Fatalf("Action1 was not consumed: %+v", click1)
+		}
+		// Refresh again, then test Slot 2 (LT) clicks top-right (-764, 881) = (1156, 881).
+		ph.step(Controls{}, 20*time.Millisecond)
+		click2 := ph.step(Controls{Buttons: Action2}, 10*time.Millisecond)
+		assertMove(t, click2, Point{1156, 881}, true)
+		if click2.Consumed&Action2 == 0 {
+			t.Fatalf("Action2 was not consumed: %+v", click2)
+		}
+	})
+
+	// 4. Focus loss, mapping disabled, or leaving backpack immediately clears prompts with 0 further captures.
+	t.Run("hide immediately on close, focus loss, or mapping disabled", func(t *testing.T) {
+		ph := newHarness(t, backpackPixels(0, true, 0, 1, 2))
+		ph.desktop.window.Cursor = Point{1384, 153}
+		if dec := ph.press(DPadRight); len(dec.Prompts) != 3 {
+			t.Fatalf("expected 3 prompts, got %+v", dec.Prompts)
+		}
+		// Mapping disabled -> immediately empty prompts and 0 captures.
+		callsBefore := ph.desktop.calls
+		disabled := ph.nav.Step(Controls{}, false, ph.now.Add(150*time.Millisecond))
+		if len(disabled.Prompts) != 0 || ph.desktop.calls != callsBefore {
+			t.Fatalf("disabled mapping kept prompts or sampled: %+v calls=%d (was %d)", disabled.Prompts, ph.desktop.calls, callsBefore)
+		}
+		// Re-enter backpack, then leave backpack to non-black overworld -> next 120ms poll clears prompts and stops polling.
+		if dec := ph.press(DPadRight); len(dec.Prompts) != 3 {
+			t.Fatalf("re-enter expected 3 prompts, got %+v", dec.Prompts)
+		}
+		ph.desktop.pixels = map[Point]RGB{{1498, 38}: {80, 140, 90}}
+		left := ph.step(Controls{}, 125*time.Millisecond)
+		if len(left.Prompts) != 0 {
+			t.Fatalf("leaving backpack kept stale prompts: %+v", left.Prompts)
+		}
+		callsAfterLeave := ph.desktop.calls
+		for range 5 {
+			if again := ph.step(Controls{}, 150*time.Millisecond); len(again.Prompts) != 0 {
+				t.Fatalf("left backpack re-emitted prompts: %+v", again.Prompts)
+			}
+		}
+		if ph.desktop.calls != callsAfterLeave {
+			t.Fatalf("continued polling outside backpack: calls=%d want %d", ph.desktop.calls, callsAfterLeave)
+		}
+	})
 }

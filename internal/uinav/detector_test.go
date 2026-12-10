@@ -151,6 +151,46 @@ func starVoyagePixels(activeBanner int) map[Point]RGB {
 	return pixels
 }
 
+func backpackPixels(activeTab int, detailOpen bool, visibleSlots ...int) map[Point]RGB {
+	pixels := map[Point]RGB{
+		{1498, 38}:   {229, 225, 202}, // top-right (-422, 38)
+		{1368, 43}:   {229, 225, 202}, // top-right (-552, 43)
+		{1886, 192}:  {229, 225, 202}, // top-right (-34, 192)
+		{1886, 883}:  {229, 225, 202}, // top-right (-34, 883)
+		{1728, 42}:   {53, 46, 42},    // top-right (-192, 42)
+		{1830, 42}:   {68, 53, 34},    // top-right (-90, 42)
+		{1574, 1018}: {218, 211, 188}, // top-right (-346, 1018)
+	}
+	tabHighlightY := []int{350, 436, 522, 609, 695, 782}
+	for idx, y := range tabHighlightY {
+		if idx == activeTab {
+			pixels[Point{1833, y}] = RGB{89, 71, 49}
+		} else {
+			pixels[Point{1833, y}] = RGB{213, 206, 184}
+		}
+	}
+	if detailOpen {
+		pixels[Point{1133, 595}] = RGB{229, 225, 202} // top-right (-787, 595)
+		pixels[Point{922, 365}] = RGB{229, 225, 202}  // top-right (-998, 365)
+	}
+	slotSamples := [3]struct {
+		bodyPt, ringPt Point
+		ringColor      RGB
+	}{
+		{Point{1110, 712}, Point{1027, 705}, RGB{253, 233, 108}},
+		{Point{1116, 798}, Point{1033, 790}, RGB{255, 233, 118}},
+		{Point{1133, 881}, Point{1050, 874}, RGB{253, 236, 110}},
+	}
+	for _, slot := range visibleSlots {
+		if slot >= 0 && slot < len(slotSamples) {
+			s := slotSamples[slot]
+			pixels[s.bodyPt] = RGB{53, 46, 42}
+			pixels[s.ringPt] = s.ringColor
+		}
+	}
+	return pixels
+}
+
 func TestDefaultFingerprints(t *testing.T) {
 	profiles := defaults(t)
 	phoneRelaxedDock := phonePixels()
@@ -182,6 +222,9 @@ func TestDefaultFingerprints(t *testing.T) {
 		{"star-voyage-banner-5", "star_voyage", starVoyagePixels(4), 4, 4},
 		{"emotes-day", "emotes", emotesPixels(true), -1, -1},
 		{"emotes-night", "emotes", emotesPixels(false), -1, -1},
+		{"backpack-tab-1-closed", "backpack", backpackPixels(0, false), 0, -1},
+		{"backpack-tab-4-detail-3-actions", "backpack", backpackPixels(3, true, 0, 1, 2), 3, -1},
+		{"backpack-tab-6-closed", "backpack", backpackPixels(5, false), 5, -1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -246,6 +289,70 @@ func TestRejectedFingerprints(t *testing.T) {
 			t.Fatalf("uncalibrated or manual frame matched: %+v", match)
 		}
 	})
+}
+
+func TestEmotesNegativeBackgroundSamples(t *testing.T) {
+	profiles := defaults(t)
+	window := Window{ID: 41, Client: Client{Point{}, 1920, 1080}, Cursor: Point{960, 540}, CursorVisible: true}
+	cases := []struct {
+		name       string
+		background RGB
+		overrides  map[Point]RGB
+	}{
+		{
+			name:       "dark-night-overworld",
+			background: RGB{28, 34, 48},
+		},
+		{
+			name:       "indoor-dark-grey-floor",
+			background: RGB{68, 66, 64},
+		},
+		{
+			name:       "deep-blue-night-sky",
+			background: RGB{22, 38, 72},
+		},
+		{
+			name:       "dusk-grassland",
+			background: RGB{84, 72, 48},
+		},
+		{
+			name:       "dark-world-with-bright-top-right-hud-only",
+			background: RGB{42, 46, 54},
+			overrides: map[Point]RGB{
+				{1834, 62}: {255, 251, 216},
+				{1805, 62}: {148, 152, 160}, // missing dark close-X ring
+			},
+		},
+		{
+			name:       "dark-world-with-dark-ring-no-white-close-x",
+			background: RGB{45, 48, 52},
+			overrides: map[Point]RGB{
+				{1834, 62}: {120, 130, 145},
+				{1805, 62}: {54, 46, 43},
+			},
+		},
+		{
+			name:       "dusk-grass-with-bright-right-panel",
+			background: RGB{88, 76, 52},
+			overrides: map[Point]RGB{
+				{1834, 62}:  {255, 251, 216},
+				{1805, 62}:  {54, 46, 43},
+				{1430, 495}: {212, 206, 184}, // bright interior breaks dark drawer check
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			desktop := &filledDesktop{window: window, background: tc.background, overrides: tc.overrides}
+			match, available := identify(profiles, desktop, window)
+			if !available {
+				t.Fatalf("identify(%s) unexpectedly unavailable", tc.name)
+			}
+			if match.Profile != nil {
+				t.Fatalf("negative scene %s falsely matched page %q", tc.name, match.Profile.ID)
+			}
+		})
+	}
 }
 
 func TestColorHueAndContrast(t *testing.T) {
@@ -367,18 +474,18 @@ func (d *filledDesktop) Sample(_ Window, points []Point) ([]RGB, bool) {
 	return out, true
 }
 
-func TestAllSevenAutoPagesMutuallyExclusive(t *testing.T) {
+func TestAllEightAutoPagesMutuallyExclusive(t *testing.T) {
 	profiles := defaults(t)
 
-	// Confirm there are exactly 7 auto-recognized calibrated pages.
+	// Confirm there are exactly 8 auto-recognized calibrated pages.
 	var autoPages []Profile
 	for _, page := range profiles.Pages {
 		if page.Calibrated && !page.Manual {
 			autoPages = append(autoPages, page)
 		}
 	}
-	if len(autoPages) != 7 {
-		t.Fatalf("auto-recognized pages = %d, want 7", len(autoPages))
+	if len(autoPages) != 8 {
+		t.Fatalf("auto-recognized pages = %d, want 8", len(autoPages))
 	}
 
 	withExtra := func(base map[Point]RGB, extra map[Point]RGB) map[Point]RGB {
@@ -472,6 +579,18 @@ func TestAllSevenAutoPagesMutuallyExclusive(t *testing.T) {
 			wantPage:   "emotes",
 			background: RGB{28, 36, 52}, // nighttime world behind right-hand emote drawer
 			overrides:  emotesPixels(false),
+		},
+		{
+			name:       "backpack-closed-over-day-world",
+			wantPage:   "backpack",
+			background: RGB{142, 186, 128}, // daytime grassland on left half
+			overrides:  backpackPixels(0, false),
+		},
+		{
+			name:       "backpack-detail-open-over-night-world",
+			wantPage:   "backpack",
+			background: RGB{26, 36, 54}, // dark night world behind detail card
+			overrides:  backpackPixels(2, true, 0, 1, 2),
 		},
 	}
 

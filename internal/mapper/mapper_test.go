@@ -272,6 +272,7 @@ func TestRBTapAndCursorChordDoNotShareOutputs(t *testing.T) {
 
 func TestQuickRadialConsumesButtonsAndReturnsHomeSlot(t *testing.T) {
 	settings := config.Defaults()
+	settings.QuickMenu.Style = "radial"
 	engine := NewEngine()
 	start := time.Unix(999, 0)
 	movement := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}, Axes: [4]float64{.8, 0, 0, 0}}, settings, true, start)
@@ -289,13 +290,22 @@ func TestQuickRadialConsumesButtonsAndReturnsHomeSlot(t *testing.T) {
 }
 
 func TestQuickMenuActionKeyIsConsumedAndDisabledFallbackRemainsQ(t *testing.T) {
+	// Default direct mode: RB + west triggers camera (C) without leaking F.
 	settings := config.Defaults()
 	engine := NewEngine()
 	start := time.Unix(1000, 0)
 	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
+	direct := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true, "west": true}}, settings, true, start.Add(164*time.Millisecond))
+	if !slices.Contains(direct.Pressed, "C") || slices.Contains(direct.Pressed, "F") || direct.QuickMenu.Visible {
+		t.Fatalf("default direct shortcut action or key suppression failed: %+v", direct)
+	}
+	// Radial mode: RB + west triggers plant (T) without leaking F.
+	settings.QuickMenu.Style = "radial"
+	engine = NewEngine()
+	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)
 	shortcut := engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true, "west": true}}, settings, true, start.Add(164*time.Millisecond))
 	if !slices.Contains(shortcut.Pressed, "T") || slices.Contains(shortcut.Pressed, "F") || shortcut.QuickMenu.Visible {
-		t.Fatalf("direct shortcut action or key suppression failed: %+v", shortcut)
+		t.Fatalf("radial shortcut action or key suppression failed: %+v", shortcut)
 	}
 	settings.QuickMenu.Enabled = false
 	engine = NewEngine()
@@ -308,7 +318,7 @@ func TestQuickMenuActionKeyIsConsumedAndDisabledFallbackRemainsQ(t *testing.T) {
 
 func TestPadCursorShortcutTogglesCursorOnceAndConsumesR3(t *testing.T) {
 	settings := config.Defaults()
-	settings.QuickMenu.Style = "pad"
+	settings.QuickMenu.Style = "direct"
 	engine := NewEngine()
 	start := time.Unix(1001, 0)
 	engine.Step(model.GamepadState{Buttons: map[string]bool{"rb": true}}, settings, true, start)

@@ -77,3 +77,17 @@ func TestBuildMouseInputRightButtonResolvesDownAndUpFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildWheelInputPreservesSubDetentAndFullDetentDeltas(t *testing.T) {
+	for _, delta := range []int{24, -24, 120, -120} {
+		ev := buildWheelInput(delta)
+		if ev.typ != inputMouse {
+			t.Fatalf("delta=%d type=%d, want %d", delta, ev.typ, inputMouse)
+		}
+		gotData := int32(binary.LittleEndian.Uint32(ev.union[mouseDataOffset : mouseDataOffset+4]))
+		gotFlags := binary.LittleEndian.Uint32(ev.union[12:16])
+		if int(gotData) != delta || gotFlags != mouseWheel {
+			t.Fatalf("delta=%d built (data=%d flags=%#x), want (%d, %#x)", delta, gotData, gotFlags, delta, mouseWheel)
+		}
+	}
+}

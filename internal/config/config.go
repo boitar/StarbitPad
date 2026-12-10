@@ -16,7 +16,7 @@ import (
 	"example.com/petit-planet-suite/internal/model"
 )
 
-const CurrentSchema = 8
+const CurrentSchema = 9
 
 const (
 	ActionCursorSlowToggle = "CURSOR_SLOW_TOGGLE"
@@ -110,7 +110,7 @@ func Normalize(in model.Settings) model.Settings {
 	d.OverlayOpacity = in.OverlayOpacity
 	d.OverlayCompact = in.OverlayCompact
 	quickMenu := in.QuickMenu
-	if !quickMenu.Enabled && quickMenu.Style == "" && quickMenu.HoldMs == 0 && len(quickMenu.Sectors) == 0 && !quickMenu.Home.Calibrated {
+	if !quickMenu.Enabled && quickMenu.Style == "" && quickMenu.HoldMs == 0 && quickMenu.Opacity == 0 && len(quickMenu.Sectors) == 0 && !quickMenu.Home.Calibrated {
 		quickMenu.Enabled = true
 	}
 	d.QuickMenu = NormalizeQuickMenu(quickMenu)
@@ -266,7 +266,11 @@ func Decode(data []byte) (model.Settings, error) {
 			settings.CursorSpeed = 400
 		}
 	}
-	if settings.SchemaVersion < CurrentSchema {
+	hasQuickMenuOpacity := false
+	if rawQuick, ok := fields["quickMenu"].(map[string]any); ok {
+		_, hasQuickMenuOpacity = rawQuick["opacity"]
+	}
+	if settings.SchemaVersion < 8 {
 		if !settings.QuickMenu.Home.Calibrated {
 			settings.QuickMenu = SetHomePoint(settings.QuickMenu, DefaultHomePoint)
 		}
@@ -285,6 +289,11 @@ func Decode(data []byte) (model.Settings, error) {
 		}
 		if action := settings.Layers["base"]["east"]; action.Key == "Q" && (settings.Profile == Defaults().Profile || action.Label == "表情") {
 			settings.Layers["base"]["east"] = model.Action{Key: "ESC", Mode: "tap"}
+		}
+	}
+	if settings.SchemaVersion < CurrentSchema {
+		if settings.QuickMenu.Style == "radial" && !hasQuickMenuOpacity {
+			settings.QuickMenu.Style = DefaultQuickMenuStyle
 		}
 	}
 	return SyncControls(settings)

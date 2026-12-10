@@ -50,10 +50,10 @@ export function controlValues(settings: Pick<Settings, "cameraMode" | "cameraLev
 }
 
 export const defaultSettings: Settings = {
-  schemaVersion: 8, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
+  schemaVersion: 9, profile: "标准映射", selectedDevice: "", selectedEcosystem: "", layers: presetLayers("standard"),
   cameraMode: "classic", cameraLevel: 5, cursorLevel: 5, cameraSensitivity: 3800, cursorSpeed: 2000, responseCurve: 1.45,
   autoCursorDetect: true, autoReleaseAltOnClick: true, verticalScale: .8, leftDeadzone: .22, rightDeadzone: .14,
   triggerThreshold: 45 / 255, invertY: false, vibration: false, globalTest: false, mappingEnabled: true, soundEnabled: true,
   toggleOverlayKey: "F9", overlayEnabled: false, overlayPosition: "top-right", overlayOpacity: .76, overlayCompact: true,
-  quickMenu: { enabled:true, style:"radial", holdMs:160, sectors:quickMenuCatalog.defaults.map(id => { const action=quickMenuCatalog.actions.find(item => item.id===id)!; const home=id==="home"; return {id,kind:action.kind,key:action.key??"",rx:home?.7345:0,ry:home?.0556:0,calibrated:home}; }), home:{rx:.7345,ry:.0556,calibrated:true} },
+  quickMenu: { enabled:true, style:"direct", holdMs:160, opacity:.76, sectors:quickMenuCatalog.defaults.map(id => { const action=quickMenuCatalog.actions.find(item => item.id===id)!; const home=id==="home"; return {id,kind:action.kind,key:action.key??"",rx:home?.7345:0,ry:home?.0556:0,calibrated:home}; }), home:{rx:.7345,ry:.0556,calibrated:true} },
 };

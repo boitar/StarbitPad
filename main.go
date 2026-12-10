@@ -31,8 +31,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-//go:embed resources/icon.png
-var icon []byte
+//go:embed assets/icons/starbitpad.ico
+var appIconICO []byte
 
 var SnapshotChanged = mygo.NewEvent[model.Snapshot]("snapshotChanged")
 
@@ -49,7 +49,9 @@ type Controller struct {
 	engine              *mapper.Engine
 	main, hud           *mygo.Window
 	menu                *mygo.Window
+	badges              *hud.BadgeOverlay
 	tray                *mygo.Tray
+	windowIconCleanup   func()
 	configPath          string
 	paused, quitting    bool
 	stopped             chan struct{}
@@ -136,6 +138,7 @@ func (c *Controller) PreviewSettings(s model.Settings) error {
 	c.settings.CameraSensitivity, c.settings.ResponseCurve, c.settings.CursorSpeed = next.CameraSensitivity, next.ResponseCurve, next.CursorSpeed
 	c.settings.VerticalScale, c.settings.LeftDeadzone, c.settings.RightDeadzone = next.VerticalScale, next.LeftDeadzone, next.RightDeadzone
 	c.settings.TriggerThreshold, c.settings.OverlayOpacity = next.TriggerThreshold, next.OverlayOpacity
+	c.settings.QuickMenu.Opacity = next.QuickMenu.Opacity
 	c.mu.Unlock()
 	return nil
 }
@@ -336,6 +339,9 @@ func (c *Controller) releaseLocked() {
 	}
 	c.engine.ReleaseAll()
 	c.setError(input.Flush())
+	if c.badges != nil {
+		c.badges.Hide()
+	}
 	c.mu.Lock()
 	c.state.QuickMenu = model.QuickMenuState{Selected: -1}
 	c.mu.Unlock()
@@ -356,6 +362,9 @@ func (c *Controller) stop() {
 		c.screenClickCancel()
 	}
 	close(c.stopped)
+	if c.badges != nil {
+		c.badges.Hide()
+	}
 	if c.workerStarted {
 		c.engine.ReleaseAll()
 		if err := input.FlushWithRetries(8); err != nil {
@@ -493,6 +502,29 @@ func (c *Controller) run() {
 			}
 			c.setError(input.Flush())
 		}
+		if c.badges != nil {
+			if active && !paused && settings.MappingEnabled && !out.QuickMenu.Visible && len(out.ActionPrompts) > 0 {
+				eco := pad.Ecosystem
+				if eco == "" {
+					eco = settings.SelectedEcosystem
+				}
+				items := make([]hud.BadgeItem, 0, len(out.ActionPrompts))
+				for _, prompt := range out.ActionPrompts {
+					if label := hud.BadgeLabel(eco, prompt.Slot); label != "" {
+						items = append(items, hud.BadgeItem{
+							Slot:  prompt.Slot,
+							Label: label,
+							X:     prompt.Anchor.X,
+							Y:     prompt.Anchor.Y,
+							Scale: prompt.Scale,
+						})
+					}
+				}
+				c.badges.Update(items)
+			} else {
+				c.badges.Hide()
+			}
+		}
 		c.mu.Lock()
 		c.state.QuickMenu = out.QuickMenu
 		c.mu.Unlock()
@@ -594,6 +626,7 @@ func (c *Controller) uiLoop() {
 	lastPosition := ""
 	lastHeight := 0
 	lastOpacity := 0.0
+	lastMenuOpacity := 0.0
 	shown := false
 	menuShown := false
 	var menuBounds hud.ClientBoundsValue
@@ -622,6 +655,12 @@ func (c *Controller) uiLoop() {
 		if opacity != lastOpacity {
 			c.hud.SetOpacity(opacity)
 			lastOpacity = opacity
+		}
+		menuOpacity := s.Settings.QuickMenu.Opacity
+		if menuOpacity != lastMenuOpacity {
+			c.menu.SetOpacity(menuOpacity)
+			mygo.RunOnMain(func() { _ = hud.SetWindowOpacity(c.menu.NativeHandle(), menuOpacity) })
+			lastMenuOpacity = menuOpacity
 		}
 		hudVisible := s.OverlayEnabled && !s.QuickMenu.Visible
 		if hudVisible != shown {
@@ -657,6 +696,8 @@ func (c *Controller) uiLoop() {
 					s.QuickMenu.Visible = false
 				} else {
 					menuBounds = bounds
+					c.menu.SetOpacity(menuOpacity)
+					mygo.RunOnMain(func() { _ = hud.SetWindowOpacity(c.menu.NativeHandle(), menuOpacity) })
 					c.menu.ShowInactive()
 				}
 			} else {
@@ -710,8 +751,14 @@ func (c *Controller) showMain() {
 
 func (c *Controller) createWindows() {
 	c.main = mygo.NewWindow(mygo.WindowOptions{Title: "StarbitPad · 星布谷地手柄助手", URL: "/", Width: 1320, Height: 860, MinWidth: 980, MinHeight: 680, BackgroundColor: "#11141D", StateKey: "main"})
+	if cleanup, err := hud.SetWindowIconFromICO(c.main.NativeHandle(), appIconICO); err == nil {
+		c.windowIconCleanup = cleanup
+	} else {
+		c.setError(fmt.Errorf("设置窗口图标失败：%w", err))
+	}
 	c.hud = mygo.NewWindow(mygo.WindowOptions{Title: "操作提示", URL: "/?mode=hud", Width: 640, Height: 120, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
 	c.menu = mygo.NewWindow(mygo.WindowOptions{Title: "星海快捷菜单", URL: "/?mode=menu", Width: 1920, Height: 1080, Frameless: true, Transparent: true, AlwaysOnTop: true, IgnoreMouseEvents: true, DisableShadow: true, DisableResize: true, DisableFocus: true, SkipTaskbar: true, Hidden: true, BackgroundColor: "#00000000"})
+	c.badges = hud.NewBadgeOverlay()
 	c.main.OnClose(func(event *mygo.CloseEvent) {
 		c.mu.RLock()
 		quitting := c.quitting
@@ -729,7 +776,12 @@ func (c *Controller) createWindows() {
 		c.releaseLocked()
 		c.engineMu.Unlock()
 	})
-	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "starbitpad", Icon: icon, ToolTip: "StarbitPad · 星布谷地手柄助手"})
+	trayIcon, err := hud.TrayPNGFromICO(appIconICO, hud.SmallIconSize())
+	if err != nil {
+		c.setError(fmt.Errorf("准备托盘图标失败：%w", err))
+		return
+	}
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "starbitpad", Icon: trayIcon, ToolTip: "StarbitPad · 星布谷地手柄助手"})
 	if err != nil {
 		c.setError(fmt.Errorf("托盘不可用：%w", err))
 		return
@@ -826,6 +878,12 @@ func startApplication(diagnosePath string, noElevate bool) error {
 	c.stop()
 	if c.workerStarted {
 		<-c.workerDone
+	}
+	if c.badges != nil {
+		c.badges.Close()
+	}
+	if c.windowIconCleanup != nil {
+		c.windowIconCleanup()
 	}
 	if c.switchUSB != nil {
 		_ = c.switchUSB.Close()

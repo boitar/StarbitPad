@@ -69,8 +69,9 @@ func TestShortcutConsumptionAndReleaseSuppression(t *testing.T) {
 	start := time.Unix(12, 0)
 	for _, test := range []struct{ style, button, id string }{
 		{"radial", "west", "plant"}, {"radial", "north", "stow"}, {"radial", "south", "pattern"}, {"radial", "east", "guide"}, {"radial", "r3", "cursor"},
-		{"pad", "dpadUp", "event"}, {"pad", "dpadLeft", "trail"}, {"pad", "dpadRight", "boat"}, {"pad", "dpadDown", "bay"},
-		{"pad", "north", "bag"}, {"pad", "west", "camera"}, {"pad", "east", "build"}, {"pad", "south", "home"}, {"pad", "lb", "stow"}, {"pad", "r3", "cursor"},
+		{"direct", "dpadUp", "event"}, {"direct", "dpadLeft", "trail"}, {"direct", "dpadRight", "boat"}, {"direct", "dpadDown", "bay"},
+		{"direct", "north", "bag"}, {"direct", "west", "camera"}, {"direct", "east", "build"}, {"direct", "south", "home"}, {"direct", "lb", "stow"}, {"direct", "r3", "cursor"},
+		{"pad", "dpadUp", "event"}, {"pad", "south", "home"}, {"pad", "r3", "cursor"},
 	} {
 		t.Run(test.style+"/"+test.button, func(t *testing.T) {
 			machine := New()
@@ -94,7 +95,7 @@ func TestShortcutConsumptionAndReleaseSuppression(t *testing.T) {
 
 func TestFocusLossAndDisabledMenu(t *testing.T) {
 	start := time.Unix(13, 0)
-	menu := testMenu("pad")
+	menu := testMenu("direct")
 	machine := New()
 	machine.Step(map[string]bool{"rb": true, "south": true}, 0, 0, menu, true, start)
 	closed := machine.Step(map[string]bool{"rb": true, "south": true}, 0, 0, menu, false, start.Add(160*time.Millisecond))

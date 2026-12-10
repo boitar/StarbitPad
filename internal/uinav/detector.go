@@ -101,6 +101,7 @@ type Match struct {
 	Profile    *Profile
 	ActiveTab  int
 	ActiveNode int
+	PopupSlots [3]bool
 }
 
 type framePixels map[Point]RGB
@@ -135,6 +136,32 @@ func (pixels framePixels) active(targets []Target, client Client) int {
 	return active
 }
 
+func (pixels framePixels) popupSlots(spec *PopupSpec, client Client) [3]bool {
+	var slots [3]bool
+	if spec == nil {
+		return slots
+	}
+	for _, sample := range spec.Fingerprint {
+		if !pixels.matches(sample, client) {
+			return slots
+		}
+	}
+	for _, action := range spec.Actions {
+		if action.Slot < 0 || action.Slot >= len(slots) {
+			continue
+		}
+		matched := true
+		for _, sample := range action.Samples {
+			if !pixels.matches(sample, client) {
+				matched = false
+				break
+			}
+		}
+		slots[action.Slot] = matched
+	}
+	return slots
+}
+
 const (
 	debounce     = 120 * time.Millisecond
 	directionTTL = 500 * time.Millisecond
@@ -151,6 +178,14 @@ type detector struct {
 	at        time.Time
 	result    Match
 	available bool
+}
+
+func (d *detector) Invalidate() {
+	d.window = Window{}
+	d.button = 0
+	d.at = time.Time{}
+	d.result = Match{}
+	d.available = false
 }
 
 func (d *detector) detect(desktop Desktop, window Window, button Buttons, now time.Time) (Match, bool, bool) {
@@ -201,6 +236,16 @@ func identify(profiles Profiles, desktop Desktop, window Window) (Match, bool) {
 				}
 			}
 		}
+		if page.Popup != nil {
+			for _, sample := range page.Popup.Fingerprint {
+				addSample(sample)
+			}
+			for _, action := range page.Popup.Actions {
+				for _, sample := range action.Samples {
+					addSample(sample)
+				}
+			}
+		}
 	}
 	if len(ordered) == 0 {
 		if profiles.manual() == nil {
@@ -244,9 +289,66 @@ func identify(profiles Profiles, desktop Desktop, window Window) (Match, bool) {
 		if match.Profile != nil {
 			return Match{}, false
 		}
-		match = Match{page, tab, pixels.active(page.Nodes, window.Client)}
+		match = Match{
+			Profile:    page,
+			ActiveTab:  tab,
+			ActiveNode: pixels.active(page.Nodes, window.Client),
+			PopupSlots: pixels.popupSlots(page.Popup, window.Client),
+		}
 	}
 	return match, true
+}
+
+func probePopupPage(page *Profile, desktop Desktop, window Window) (bool, [3]bool, bool) {
+	var slots [3]bool
+	if page == nil || page.Popup == nil || window.ID == 0 || !window.Client.valid() || !window.CursorVisible {
+		return false, slots, false
+	}
+	points := make(map[Point]int)
+	var ordered []Point
+	add := func(anchor Anchor) {
+		point := anchor.Resolve(window.Client)
+		if _, exists := points[point]; !exists {
+			points[point] = len(ordered)
+			ordered = append(ordered, point)
+		}
+	}
+	addSample := func(sample Sample) {
+		add(sample.Point)
+		if sample.Contrast != nil {
+			add(sample.Contrast.Against)
+		}
+	}
+	for _, sample := range page.Fingerprint {
+		addSample(sample)
+	}
+	for _, sample := range page.Popup.Fingerprint {
+		addSample(sample)
+	}
+	for _, action := range page.Popup.Actions {
+		for _, sample := range action.Samples {
+			addSample(sample)
+		}
+	}
+	colors, ok := desktop.Sample(window, ordered)
+	if !ok || len(colors) != len(ordered) {
+		return false, slots, false
+	}
+	pixels := make(framePixels, len(ordered))
+	nonBlack := false
+	for index, point := range ordered {
+		pixels[point] = colors[index]
+		nonBlack = nonBlack || colors[index] != (RGB{})
+	}
+	if !nonBlack {
+		return false, slots, false
+	}
+	for _, sample := range page.Fingerprint {
+		if !pixels.matches(sample, window.Client) {
+			return false, slots, true
+		}
+	}
+	return true, pixels.popupSlots(page.Popup, window.Client), true
 }
 
 func (profiles Profiles) manual() *Profile {

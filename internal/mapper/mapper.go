@@ -2,6 +2,7 @@ package mapper
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ type Output struct {
 	Layer         string               `json:"layer"`
 	CursorMode    bool                 `json:"cursorMode"`
 	Navigation    uinav.Intent         `json:"-"`
+	ActionPrompts []uinav.ActionPrompt `json:"-"`
 	ToolRing      bool                 `json:"toolRing"`
 	ToggleCursor  bool                 `json:"toggleCursor"`
 	TogglePause   bool                 `json:"togglePause"`
@@ -118,6 +120,7 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	}
 	nav := e.stepNavigation(pad, buttons, canMap && !settings.GlobalTest && settings.AutoCursor, pauseChord || overlayChord || cursorChord, now)
 	output.Navigation = nav.Intent
+	output.ActionPrompts = nav.Prompts
 	output.ToggleCursor = cursorChord && !e.lastCursorChord
 	if output.ToggleCursor {
 		e.menuMode = !e.menuMode
@@ -309,6 +312,11 @@ func (e *Engine) Step(pad model.GamepadState, settings model.Settings, active bo
 	}
 
 	output.Events, output.Pressed, output.Released = e.diff(desired)
+	if e.nav != nil && canMap && !settings.GlobalTest && settings.AutoCursor {
+		if slices.Contains(output.Pressed, "E") {
+			e.nav.HintPage("backpack", now)
+		}
+	}
 	output.Layer, output.CursorMode, output.ToolRing = layer, effectiveCursorMode, toolRing
 	e.previousLayer = layer
 	e.previousButtons = buttons

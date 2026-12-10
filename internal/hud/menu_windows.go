@@ -31,6 +31,30 @@ func PlaceOverClient(hwnd, target uintptr) error {
 	return nil
 }
 
+func SetWindowOpacity(hwnd uintptr, opacity float64) error {
+	if hwnd == 0 {
+		return fmt.Errorf("覆盖窗句柄尚未就绪")
+	}
+	user32 := syscall.NewLazyDLL("user32.dll")
+	const (
+		exStyleIndex = ^uintptr(19)
+		wsExLayered  = uintptr(0x00080000)
+		lwaAlpha     = uintptr(0x00000002)
+	)
+	style, _, _ := user32.NewProc("GetWindowLongPtrW").Call(hwnd, exStyleIndex)
+	if style&wsExLayered == 0 {
+		previous, _, err := user32.NewProc("SetWindowLongPtrW").Call(hwnd, exStyleIndex, style|wsExLayered)
+		if previous == 0 && err != syscall.Errno(0) {
+			return err
+		}
+	}
+	alpha := OpacityAlphaByte(opacity)
+	if ok, _, err := user32.NewProc("SetLayeredWindowAttributes").Call(hwnd, 0, uintptr(alpha), lwaAlpha); ok == 0 {
+		return fmt.Errorf("设置覆盖窗不透明度失败：%w", err)
+	}
+	return nil
+}
+
 type ClientBoundsValue struct{ Left, Top, Width, Height int }
 
 func ClientBounds(target uintptr) (ClientBoundsValue, error) {

@@ -231,6 +231,16 @@ function quickActionName(id: string): string {
   return quickMenuCatalog.actions.find(action => action.id === id)?.name ?? "未设置";
 }
 
+function quickMenuStyle(menu = state.settings.quickMenu): "direct" | "radial" {
+  return menu?.style === "radial" ? "radial" : "direct";
+}
+
+function quickMenuOpacity(menu = state.settings.quickMenu): number {
+  const raw = Number(menu?.opacity);
+  if (!Number.isFinite(raw) || raw === 0) return 0.76;
+  return Math.max(0.35, Math.min(1, raw));
+}
+
 function pixelIconSvg(id: string): string {
   const path = QUICK_PIXEL_ICONS[id] ?? QUICK_PIXEL_ICONS.home!;
   return `<svg class="quick-icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
@@ -604,9 +614,11 @@ function renderHudScreenMarkup(): string {
         </div>
 
         <div class="px-seg" role="group" aria-label="快捷菜单样式" style="display:grid;grid-template-columns:1fr 1fr;">
-          <button type="button" data-quick-style="radial" aria-pressed="true">8 向轮盘</button>
-          <button type="button" data-quick-style="pad" aria-pressed="false">纯按键直达</button>
+          <button type="button" data-quick-style="direct" aria-pressed="true">纯按键直达</button>
+          <button type="button" data-quick-style="radial" aria-pressed="false">8 向轮盘</button>
         </div>
+
+        ${renderSlider("快捷菜单不透明度", "rngQuickAlpha", "lblQuickAlpha", 35, 100, 1)}
 
         <div class="home-cal-row">
           <div class="home-cal-info">
@@ -840,6 +852,7 @@ function renderRanges() {
     ["#lblLeftDeadzone", `${Math.round(state.settings.leftDeadzone * 100)}%`],
     ["#lblDeadzone", `${Math.round(state.settings.rightDeadzone * 100)}%`],
     ["#lblTrig", `${Math.round(state.settings.triggerThreshold * 100)}%`],
+    ["#lblQuickAlpha", `${Math.round(quickMenuOpacity() * 100)}%`],
     ["#lblHudAlpha", `${Math.round(state.settings.overlayOpacity * 100)}%`],
   ];
   for (const [sel, text] of labels) {
@@ -854,6 +867,7 @@ function renderRanges() {
     ["#rngLeftDeadzone", state.settings.leftDeadzone * 100],
     ["#rngDeadzone", state.settings.rightDeadzone * 100],
     ["#rngTrig", state.settings.triggerThreshold * 100],
+    ["#rngQuickAlpha", Math.round(quickMenuOpacity() * 100)],
     ["#rngHudAlpha", state.settings.overlayOpacity * 100],
   ];
   for (const [sel, val] of inputs) {
@@ -911,8 +925,9 @@ function updateSettingsControls() {
   root.querySelectorAll<HTMLElement>("[data-camera-mode]").forEach(btn => {
     btn.setAttribute("aria-pressed", String(btn.dataset.cameraMode === s.cameraMode));
   });
+  const currentQuickStyle = quickMenuStyle(s.quickMenu);
   root.querySelectorAll<HTMLElement>("[data-quick-style]").forEach(btn => {
-    btn.setAttribute("aria-pressed", String(btn.dataset.quickStyle === s.quickMenu.style));
+    btn.setAttribute("aria-pressed", String(btn.dataset.quickStyle === currentQuickStyle));
   });
   root.querySelectorAll<HTMLElement>("#hudModeSeg [data-hmode]").forEach(btn => {
     btn.classList.toggle("active", (btn.dataset.hmode === "compact") === s.overlayCompact);
@@ -972,11 +987,14 @@ function configuredPadSlots(sectors: Settings["quickMenu"]["sectors"], ecosystem
 function renderQuickMenuCard(card: HTMLElement | null, compactPreview = false) {
   if (!card) return;
   const menu = state.settings.quickMenu;
+  const style = quickMenuStyle(menu);
+  const alpha = quickMenuOpacity(menu);
+  card.style.setProperty("--quick-alpha", isMenuRoute && isMyGo() ? "1" : alpha.toFixed(2));
   const ecosystem = state.connected && !previewOverride ? state.gamepad.ecosystem || "xbox" : currentEcosystem();
   const sectors = menu.sectors;
   const selectedIndex = isMenuRoute ? state.quickMenu.selected : 0;
   const stamp = JSON.stringify({
-    style: menu.style,
+    style,
     homeCalibrated: menu.home.calibrated,
     sectors: sectors.map(s => s.id),
     ecosystem,
@@ -995,7 +1013,7 @@ function renderQuickMenuCard(card: HTMLElement | null, compactPreview = false) {
     </div>
   `;
 
-  if (menu.style === "radial") {
+  if (style === "radial") {
     // Map 8 radial sectors into crisp 3x3 pixel grid around the center star
     // Sector indices: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW
     const gridOrder = [7, 0, 1, 6, -1, 2, 5, 4, 3];
@@ -1178,7 +1196,13 @@ function renderBle() {
 
 function syncSnapshot(next: Snapshot) {
   state = next;
-  if (rangeDraft) state.settings = { ...state.settings, ...rangeDraft };
+  if (rangeDraft) {
+    state.settings = {
+      ...state.settings,
+      ...rangeDraft,
+      quickMenu: rangeDraft.quickMenu ? { ...state.settings.quickMenu, ...rangeDraft.quickMenu } : state.settings.quickMenu,
+    };
+  }
   renderDeviceMenu();
   updateTopbarAndStatus();
   updateSettingsControls();
@@ -1298,6 +1322,48 @@ function setHudPreviewMode(mode: "hud" | "quick") {
 }
 
 async function changeRange(input: HTMLInputElement, persist: boolean) {
+  if (input.id === "rngQuickAlpha") {
+    const value = Math.max(0.35, Math.min(1, Number(input.value) * 0.01));
+    const quickMenu = { ...state.settings.quickMenu, opacity: value };
+    rangeDraft = { ...rangeDraft, quickMenu };
+    state.settings = { ...state.settings, quickMenu };
+    updateRangeFill(input);
+    renderRanges();
+    renderQuickMenuCard(get<HTMLElement>("#hudQuickPreviewCard"), true);
+    if (!persist) {
+      if (runtimeConnected) {
+        window.clearTimeout(rangePreviewTimer);
+        const delay = Math.max(0, 50 - (Date.now() - rangePreviewAt));
+        rangePreviewTimer = window.setTimeout(() => {
+          rangePreviewAt = Date.now();
+          const preview = state.settings;
+          rangePreview = rangePreview.then(() => runBridge("实时预览快捷菜单", () => Controller.previewSettings(preview)));
+        }, delay);
+      }
+      return;
+    }
+    window.clearTimeout(rangePreviewTimer);
+    if (!runtimeConnected) {
+      rangeDraft = null;
+      return;
+    }
+    pendingRange = { ...rangeDraft };
+    if (savingRange) return;
+    savingRange = true;
+    try {
+      while (pendingRange) {
+        await rangePreview;
+        const pending = pendingRange;
+        pendingRange = null;
+        await saveSettings(pending, "quickMenu");
+      }
+    } finally {
+      savingRange = false;
+      rangeDraft = null;
+    }
+    await refreshSnapshot();
+    return;
+  }
   const keyMap: Record<string, keyof Settings> = {
     rngSens: "cameraLevel", rngYRatio: "verticalScale", rngCursor: "cursorLevel",
     rngDeadzone: "rightDeadzone", rngLeftDeadzone: "leftDeadzone",

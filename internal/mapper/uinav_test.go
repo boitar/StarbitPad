@@ -62,8 +62,8 @@ func TestNavigationConsumesTabAndScrollInputs(t *testing.T) {
 			t.Fatalf("menu stick or RB release fell through: %+v (captures %d)", out, desktop.captures)
 		}
 		if out.Navigation.Wheel != 0 {
-			if out.Navigation.Wheel != 120 {
-				t.Fatalf("wheel = %d", out.Navigation.Wheel)
+			if out.Navigation.Wheel != 24 {
+				t.Fatalf("wheel = %d, want smooth sub-detent 24", out.Navigation.Wheel)
 			}
 			return
 		}
@@ -370,8 +370,8 @@ func TestAutoGridAndMenusKeepLeftWheelAndRightStickY(t *testing.T) {
 				now = now.Add(4 * time.Millisecond)
 				out = engine.Step(model.GamepadState{CursorVisible: true, Axes: [4]float64{0, -1, 0, 0}}, settings, true, now)
 				if out.Navigation.Wheel != 0 {
-					if out.Navigation.Wheel != -120 {
-						t.Fatalf("%s wheel = %d, want -120", tc.name, out.Navigation.Wheel)
+					if out.Navigation.Wheel != -24 {
+						t.Fatalf("%s wheel = %d, want smooth sub-detent -24", tc.name, out.Navigation.Wheel)
 					}
 					if tc.wantScrollMove == nil {
 						if out.Navigation.Move != nil {
@@ -388,5 +388,48 @@ func TestAutoGridAndMenusKeepLeftWheelAndRightStickY(t *testing.T) {
 				t.Fatalf("%s did not produce wheel from LeftY", tc.name)
 			}
 		})
+	}
+}
+
+func TestBackpackDetailPopupHintsConsumeAndHideInMapper(t *testing.T) {
+	profiles, err := uinav.LoadProfiles(filepath.Join(t.TempDir(), "mapper.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bagPixels := map[uinav.Point]uinav.RGB{
+		{X: 1498, Y: 38}: {229, 225, 202}, {X: 1368, Y: 43}: {229, 225, 202},
+		{X: 1886, Y: 192}: {229, 225, 202}, {X: 1886, Y: 883}: {229, 225, 202},
+		{X: 1728, Y: 42}: {53, 46, 42}, {X: 1830, Y: 42}: {68, 53, 34},
+		{X: 1574, Y: 1018}: {218, 211, 188}, {X: 1833, Y: 350}: {89, 71, 49},
+		{X: 1133, Y: 595}: {229, 225, 202}, {X: 922, Y: 365}: {229, 225, 202},
+		{X: 1110, Y: 712}: {53, 46, 42}, {X: 1027, Y: 705}: {253, 233, 108},
+	}
+	desktop := &mutableCursorFixture{cursor: uinav.Point{X: 1384, Y: 153}, pixels: bagPixels}
+	engine := NewEngine()
+	engine.SetNavigator(uinav.NewNavigator(profiles, desktop))
+	settings := config.Defaults()
+	now := time.Unix(50, 0)
+
+	// Open backpack navigation with D-pad right; slot 0 prompt appears immediately.
+	out := engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"dpadRight": true}}, settings, true, now)
+	if len(out.ActionPrompts) != 1 || out.ActionPrompts[0].Slot != 0 {
+		t.Fatalf("expected 1 backpack action prompt, got %+v", out.ActionPrompts)
+	}
+	now = now.Add(20 * time.Millisecond)
+	engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+
+	// Pressing west (X) triggers slot 0 click at (1133, 712) and consumes west.
+	now = now.Add(20 * time.Millisecond)
+	out = engine.Step(model.GamepadState{CursorVisible: true, Buttons: map[string]bool{"west": true}}, settings, true, now)
+	if !out.Navigation.Click || out.Navigation.Move == nil || *out.Navigation.Move != (uinav.Point{X: 1133, Y: 712}) || len(out.Events) != 0 {
+		t.Fatalf("west did not click slot 0 cleanly: nav=%+v events=%+v", out.Navigation, out.Events)
+	}
+
+	// Turning mapping off immediately clears ActionPrompts.
+	now = now.Add(20 * time.Millisecond)
+	settings.MappingEnabled = false
+	out = engine.Step(model.GamepadState{CursorVisible: true}, settings, true, now)
+	if len(out.ActionPrompts) != 0 {
+		t.Fatalf("disabling mapping did not clear ActionPrompts: %+v", out.ActionPrompts)
 	}
 }

@@ -35,6 +35,19 @@ var (
 	getCursorInfo       = user32.NewProc("GetCursorInfo")
 	getAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 	setCursorPos        = user32.NewProc("SetCursorPos")
+
+	getDCCall = func(hwnd uintptr) (uintptr, error) {
+		r, _, err := getDC.Call(hwnd)
+		return r, err
+	}
+	releaseDCCall = func(hwnd, dc uintptr) (uintptr, error) {
+		r, _, err := releaseDC.Call(hwnd, dc)
+		return r, err
+	}
+	gdiFlushCall = func() (uintptr, error) {
+		r, _, err := gdiFlush.Call()
+		return r, err
+	}
 )
 
 type winPoint struct{ X, Y int32 }
@@ -311,15 +324,20 @@ func windowAt(point Point) uintptr {
 	return root
 }
 
-func samplePixels(hwnd uintptr, points []Point, rasterOp uintptr) ([]RGB, error) {
+func samplePixels(hwnd uintptr, points []Point, rasterOp uintptr) (pixels []RGB, retErr error) {
 	if len(points) == 0 {
 		return nil, nil
 	}
-	source, _, err := getDC.Call(hwnd)
+	source, err := getDCCall(hwnd)
 	if source == 0 {
 		return nil, fmt.Errorf("GetDC: %w", err)
 	}
-	defer releaseDC.Call(hwnd, source)
+	defer func() {
+		if released, relErr := releaseDCCall(hwnd, source); released == 0 && retErr == nil {
+			pixels = nil
+			retErr = fmt.Errorf("ReleaseDC: %w", relErr)
+		}
+	}()
 	return samplePixelsFromDC(source, points, rasterOp)
 }
 
@@ -381,7 +399,9 @@ func samplePixelsFromDC(source uintptr, points []Point, rasterOp uintptr) ([]RGB
 	if result == 0 {
 		return nil, fmt.Errorf("BitBlt (%v %dx%d): %w", origin, width, height, err)
 	}
-	gdiFlush.Call()
+	if flushed, err := gdiFlushCall(); flushed == 0 {
+		return nil, fmt.Errorf("GdiFlush: %w", err)
+	}
 
 	buf := unsafe.Slice((*byte)(bits), width*height*4)
 	return decodeDIBPixels(buf, origin, width, height, points)

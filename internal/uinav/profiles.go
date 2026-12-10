@@ -27,9 +27,23 @@ type Profile struct {
 	NodeAxis         Direction `json:"nodeAxis,omitempty"`
 	LinearNodes      bool      `json:"linearNodes,omitempty"`
 	ClickOnMove      bool      `json:"clickOnMove,omitempty"`
-	ScrollTarget     *Anchor   `json:"scrollTarget,omitempty"`
-	ScrollRedirectX  float64   `json:"scrollRedirectX,omitempty"`
-	ScrollWithRight  bool      `json:"scrollWithRight,omitempty"`
+	ScrollTarget     *Anchor    `json:"scrollTarget,omitempty"`
+	ScrollRedirectX  float64    `json:"scrollRedirectX,omitempty"`
+	ScrollWithRight  bool       `json:"scrollWithRight,omitempty"`
+	Popup            *PopupSpec `json:"popup,omitempty"`
+}
+
+type PopupSpec struct {
+	Fingerprint []Sample      `json:"fingerprint"`
+	Actions     []PopupAction `json:"actions"`
+}
+
+type PopupAction struct {
+	ID      string   `json:"id"`
+	Slot    int      `json:"slot"`
+	Samples []Sample `json:"samples"`
+	Click   Anchor   `json:"click"`
+	Badge   Anchor   `json:"badge"`
 }
 
 type Target struct {
@@ -117,7 +131,7 @@ func (profiles Profiles) validate() error {
 		}
 		if page.Manual {
 			manual++
-			if len(page.Nodes) == 0 || len(page.Fingerprint) != 0 || len(page.Tabs) != 0 || page.NodesTab != "" || page.ClickOnMove || page.RequireActiveTab {
+			if len(page.Nodes) == 0 || len(page.Fingerprint) != 0 || len(page.Tabs) != 0 || page.NodesTab != "" || page.ClickOnMove || page.RequireActiveTab || page.Popup != nil {
 				return fmt.Errorf("%s: manual profiles require nodes and explicit clicks", page.ID)
 			}
 		} else if len(page.Fingerprint) == 0 {
@@ -149,6 +163,11 @@ func (profiles Profiles) validate() error {
 				return fmt.Errorf("%s: nodesTab %q must match a tab ID", page.ID, page.NodesTab)
 			}
 		}
+		if page.Popup != nil {
+			if err := validatePopup(page.Popup); err != nil {
+				return fmt.Errorf("%s popup: %w", page.ID, err)
+			}
+		}
 	}
 	if manual > 1 {
 		return fmt.Errorf("expected at most one manual profile")
@@ -172,6 +191,41 @@ func validateTargets(targets []Target, tabs bool) error {
 		for direction, next := range target.Neighbors {
 			if !direction.valid() || !seen[next] || target.ID == next {
 				return fmt.Errorf("invalid neighbor %q on %q", next, target.ID)
+			}
+		}
+	}
+	return nil
+}
+
+func validatePopup(popup *PopupSpec) error {
+	if len(popup.Fingerprint) == 0 {
+		return fmt.Errorf("popup requires fingerprint samples")
+	}
+	for _, sample := range popup.Fingerprint {
+		if !sample.valid() {
+			return fmt.Errorf("invalid popup fingerprint sample")
+		}
+	}
+	if len(popup.Actions) == 0 || len(popup.Actions) > 3 {
+		return fmt.Errorf("popup requires 1..3 actions")
+	}
+	seenID := make(map[string]bool)
+	seenSlot := make(map[int]bool)
+	for _, action := range popup.Actions {
+		if action.ID == "" || seenID[action.ID] {
+			return fmt.Errorf("invalid or duplicate popup action %q", action.ID)
+		}
+		seenID[action.ID] = true
+		if action.Slot < 0 || action.Slot > 2 || seenSlot[action.Slot] {
+			return fmt.Errorf("invalid or duplicate popup action slot %d", action.Slot)
+		}
+		seenSlot[action.Slot] = true
+		if len(action.Samples) == 0 || !action.Click.valid() || !action.Badge.valid() {
+			return fmt.Errorf("popup action %q requires samples, click, and badge anchors", action.ID)
+		}
+		for _, sample := range action.Samples {
+			if !sample.valid() {
+				return fmt.Errorf("invalid sample on popup action %q", action.ID)
 			}
 		}
 	}

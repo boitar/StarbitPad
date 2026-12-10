@@ -1173,7 +1173,7 @@ svg {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(11, 14, 22, 0.56);
+  background: rgba(11, 14, 22, 0.24);
   padding: 16px;
 }
 
@@ -1756,8 +1756,8 @@ body.quick-menu-page {
   width: min(680px, 92vw);
   padding: 20px 24px;
   border: 2px solid #E8AC4E;
-  background: rgba(17, 20, 29, 0.94);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 0 rgba(6, 8, 13, 0.72);
+  background: rgba(17, 20, 29, calc(0.92 * var(--quick-alpha, 1)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 0 rgba(6, 8, 13, calc(0.72 * var(--quick-alpha, 1)));
   color: #EEF1F7;
   display: flex;
   flex-direction: column;
@@ -1806,7 +1806,7 @@ body.quick-menu-page {
   min-height: 68px;
   padding: 8px 10px;
   border: 2px solid #2F374D;
-  background: #1A2030;
+  background: rgba(26, 32, 48, calc(0.88 * var(--quick-alpha, 1)));
   color: #EEF1F7;
   display: flex;
   flex-direction: column;
@@ -1845,7 +1845,7 @@ body.quick-menu-page {
 
 .radial-center {
   border: 2px solid #E8AC4E;
-  background: #11141D;
+  background: rgba(17, 20, 29, calc(0.90 * var(--quick-alpha, 1)));
   color: #F6CB7A;
   display: flex;
   flex-direction: column;
@@ -1881,7 +1881,7 @@ body.quick-menu-page {
   height: 28px;
   padding: 0 9px;
   border: 2px solid #2F374D;
-  background: #171B27;
+  background: rgba(23, 27, 39, calc(0.88 * var(--quick-alpha, 1)));
   color: #EEF1F7;
   font-size: 11px;
   white-space: nowrap;
@@ -1913,7 +1913,7 @@ body.quick-menu-page {
 .pad-cluster {
   padding: 10px;
   border: 2px solid #2F374D;
-  background: #141824;
+  background: rgba(20, 24, 36, calc(0.86 * var(--quick-alpha, 1)));
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(3, auto);

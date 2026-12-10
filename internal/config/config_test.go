@@ -27,11 +27,12 @@ func TestDefaultsAndPreservedZeroValues(t *testing.T) {
 	if err := Validate(got); err != nil {
 		t.Fatalf("valid zero deadzone/trigger values rejected: %v", err)
 	}
-	if !defaults.QuickMenu.Enabled || defaults.QuickMenu.Style != "radial" || defaults.QuickMenu.HoldMs != 160 || len(defaults.QuickMenu.Sectors) != 8 || defaults.QuickMenu.Sectors[7].ID != "home" || defaults.QuickMenu.Home != DefaultHomePoint || defaults.QuickMenu.Sectors[7].ScreenPoint != DefaultHomePoint {
+	if !defaults.QuickMenu.Enabled || defaults.QuickMenu.Style != "direct" || defaults.QuickMenu.HoldMs != 160 || defaults.QuickMenu.Opacity != DefaultQuickMenuOpacity || len(defaults.QuickMenu.Sectors) != 8 || defaults.QuickMenu.Sectors[7].ID != "home" || defaults.QuickMenu.Home != DefaultHomePoint || defaults.QuickMenu.Sectors[7].ScreenPoint != DefaultHomePoint {
 		t.Fatalf("quick-menu defaults are incomplete: %+v", defaults.QuickMenu)
 	}
-	if !Normalize(model.Settings{}).QuickMenu.Enabled {
-		t.Fatal("zero-value settings lost the default quick menu")
+	zeroNormalized := Normalize(model.Settings{})
+	if !zeroNormalized.QuickMenu.Enabled || zeroNormalized.QuickMenu.Style != "direct" || zeroNormalized.QuickMenu.Opacity != DefaultQuickMenuOpacity {
+		t.Fatalf("zero-value settings lost the default quick menu: %+v", zeroNormalized.QuickMenu)
 	}
 	if !defaults.SoundEnabled {
 		t.Fatal("sound should be enabled by default")
@@ -61,11 +62,56 @@ func TestSoundSettingMigrationAndPersistence(t *testing.T) {
 
 func TestQuickMenuUpgradeValidationAndPersistence(t *testing.T) {
 	legacy, err := Decode([]byte(`{"schemaVersion":5,"profile":"标准映射"}`))
-	if err != nil || !legacy.QuickMenu.Enabled || len(legacy.QuickMenu.Sectors) != 8 {
+	if err != nil || !legacy.QuickMenu.Enabled || legacy.QuickMenu.Style != "direct" || legacy.QuickMenu.Opacity != DefaultQuickMenuOpacity || len(legacy.QuickMenu.Sectors) != 8 {
 		t.Fatalf("legacy settings were not upgraded: %+v %v", legacy.QuickMenu, err)
 	}
+	// Schema < 9 with old default radial and no new opacity field migrates gently to direct.
+	legacyRadial, err := Decode([]byte(`{"schemaVersion":8,"quickMenu":{"enabled":true,"style":"radial","holdMs":160}}`))
+	if err != nil || legacyRadial.QuickMenu.Style != "direct" || legacyRadial.QuickMenu.Opacity != DefaultQuickMenuOpacity || legacyRadial.SchemaVersion != CurrentSchema {
+		t.Fatalf("schema 8 default radial was not migrated to direct: %+v %v", legacyRadial.QuickMenu, err)
+	}
+	// Legacy pad style normalizes cleanly to direct.
+	legacyPad, err := Decode([]byte(`{"schemaVersion":8,"quickMenu":{"enabled":true,"style":"pad","holdMs":160}}`))
+	if err != nil || legacyPad.QuickMenu.Style != "direct" {
+		t.Fatalf("legacy pad style was not normalized to direct: %+v %v", legacyPad.QuickMenu, err)
+	}
+	// Once on current schema (v9), explicitly choosing radial MUST be preserved across Decode/Save.
+	explicitRadial, err := Decode([]byte(`{"schemaVersion":9,"quickMenu":{"enabled":true,"style":"radial","holdMs":160,"opacity":0.82}}`))
+	if err != nil || explicitRadial.QuickMenu.Style != "radial" || math.Abs(explicitRadial.QuickMenu.Opacity-0.82) > 1e-9 {
+		t.Fatalf("v9 explicit radial choice was overwritten: %+v %v", explicitRadial.QuickMenu, err)
+	}
+	// Legacy schema with new v9 field already customized preserves radial as well.
+	customizedLegacy, err := Decode([]byte(`{"schemaVersion":8,"quickMenu":{"enabled":true,"style":"radial","holdMs":160,"opacity":0.9}}`))
+	if err != nil || customizedLegacy.QuickMenu.Style != "radial" || math.Abs(customizedLegacy.QuickMenu.Opacity-0.9) > 1e-9 {
+		t.Fatalf("customized quickMenu opacity+radial was overwritten: %+v %v", customizedLegacy.QuickMenu, err)
+	}
+	// Opacity normalization safely clamps zero/underflow/overflow without making the menu invisible.
+	for _, tc := range []struct{ in, want float64 }{
+		{0, DefaultQuickMenuOpacity},
+		{math.NaN(), DefaultQuickMenuOpacity},
+		{0.1, MinQuickMenuOpacity},
+		{0.35, 0.35},
+		{0.76, 0.76},
+		{1.0, 1.0},
+		{1.8, MaxQuickMenuOpacity},
+	} {
+		got := NormalizeQuickMenu(model.QuickMenu{Enabled: true, Style: "direct", HoldMs: 160, Opacity: tc.in})
+		if math.Abs(got.Opacity-tc.want) > 1e-9 {
+			t.Fatalf("NormalizeQuickMenu(opacity=%v) = %v, want %v", tc.in, got.Opacity, tc.want)
+		}
+	}
+	// Direct ValidateQuickMenu rejects out-of-range opacity.
+	for _, bad := range []float64{0, 0.34, 1.01, math.NaN(), math.Inf(1)} {
+		m := DefaultQuickMenu()
+		m.Opacity = bad
+		if err := ValidateQuickMenu(m); err == nil {
+			t.Fatalf("ValidateQuickMenu accepted invalid opacity %v", bad)
+		}
+	}
+
 	settings := Defaults()
-	settings.QuickMenu.Style = "pad"
+	settings.QuickMenu.Style = "radial"
+	settings.QuickMenu.Opacity = 0.62
 	settings.QuickMenu.Home = model.ScreenPoint{RX: .42, RY: .73, Calibrated: true}
 	settings.QuickMenu.Sectors[7].ScreenPoint = settings.QuickMenu.Home
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -80,7 +126,7 @@ func TestQuickMenuUpgradeValidationAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.QuickMenu.Style != "pad" || got.QuickMenu.Home != settings.QuickMenu.Home || got.QuickMenu.Sectors[7].ScreenPoint != settings.QuickMenu.Home {
+	if got.QuickMenu.Style != "radial" || math.Abs(got.QuickMenu.Opacity-0.62) > 1e-9 || got.QuickMenu.Home != settings.QuickMenu.Home || got.QuickMenu.Sectors[7].ScreenPoint != settings.QuickMenu.Home {
 		t.Fatalf("quick-menu settings did not survive persistence: %+v", got.QuickMenu)
 	}
 	for name, mutate := range map[string]func(*model.Settings){"style": func(s *model.Settings) { s.QuickMenu.Style = "other" }, "hold": func(s *model.Settings) { s.QuickMenu.HoldMs = 20 }, "slot": func(s *model.Settings) { s.QuickMenu.Sectors[0].Key = "NOT_A_KEY" }, "coordinates": func(s *model.Settings) {

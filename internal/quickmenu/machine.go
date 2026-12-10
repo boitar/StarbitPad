@@ -92,16 +92,17 @@ func (m *Machine) Step(buttons map[string]bool, x, y float64, menu model.QuickMe
 		long := !m.started.IsZero() && now.Sub(m.started) >= time.Duration(menu.HoldMs)*time.Millisecond
 		if menu.Enabled && !m.used && !m.muted["rb"] && long && (rb || wasRB) {
 			m.state.Visible = rb
+			isDirect := menu.Style == "direct" || menu.Style == "pad"
 			if menu.Style == "radial" {
 				m.state.Selected = Sector(x, y, m.state.Selected)
 			}
 			shortcuts := config.MenuCatalog.Radial
-			if menu.Style == "pad" {
+			if isDirect {
 				shortcuts = config.MenuCatalog.Pad
 			}
 			for _, button := range []string{"dpadUp", "dpadLeft", "dpadRight", "dpadDown", "north", "west", "east", "south", "lb", "r3"} {
 				id := shortcuts[button]
-				if menu.Style == "pad" {
+				if isDirect {
 					sectorIndex, isSector := padSectorForButton[button]
 					if isSector && sectorIndex < len(menu.Sectors) {
 						id = menu.Sectors[sectorIndex].ID

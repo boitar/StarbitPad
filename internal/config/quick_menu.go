@@ -38,6 +38,13 @@ var MenuCatalog = func() struct {
 	return result
 }()
 
+const (
+	DefaultQuickMenuStyle   = "direct"
+	DefaultQuickMenuOpacity = 0.76
+	MinQuickMenuOpacity     = 0.35
+	MaxQuickMenuOpacity     = 1.0
+)
+
 var DefaultHomePoint = model.ScreenPoint{RX: 0.7345, RY: 0.0556, Calibrated: true}
 
 func MenuSlot(id string, point model.ScreenPoint) model.MenuSector {
@@ -54,7 +61,12 @@ func MenuSlot(id string, point model.ScreenPoint) model.MenuSector {
 }
 
 func DefaultQuickMenu() model.QuickMenu {
-	menu := model.QuickMenu{Enabled: true, Style: "radial", HoldMs: 160}
+	menu := model.QuickMenu{
+		Enabled: true,
+		Style:   DefaultQuickMenuStyle,
+		HoldMs:  160,
+		Opacity: DefaultQuickMenuOpacity,
+	}
 	menu.Home = DefaultHomePoint
 	for _, id := range MenuCatalog.Defaults {
 		point := model.ScreenPoint{}
@@ -77,13 +89,27 @@ func SetHomePoint(menu model.QuickMenu, point model.ScreenPoint) model.QuickMenu
 	return menu
 }
 
+func clampQuickMenuOpacity(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value == 0 {
+		return DefaultQuickMenuOpacity
+	}
+	if value < MinQuickMenuOpacity {
+		return MinQuickMenuOpacity
+	}
+	if value > MaxQuickMenuOpacity {
+		return MaxQuickMenuOpacity
+	}
+	return value
+}
+
 func NormalizeQuickMenu(menu model.QuickMenu) model.QuickMenu {
-	if menu.Style == "" {
-		menu.Style = "radial"
+	if menu.Style == "" || menu.Style == "pad" {
+		menu.Style = DefaultQuickMenuStyle
 	}
 	if menu.HoldMs == 0 {
 		menu.HoldMs = 160
 	}
+	menu.Opacity = clampQuickMenuOpacity(menu.Opacity)
 	menu.Sectors = slices.Clone(menu.Sectors)
 	for len(menu.Sectors) < 8 {
 		menu.Sectors = append(menu.Sectors, MenuSlot(MenuCatalog.Defaults[len(menu.Sectors)], menu.Home))
@@ -103,11 +129,14 @@ func NormalizeQuickMenu(menu model.QuickMenu) model.QuickMenu {
 }
 
 func ValidateQuickMenu(menu model.QuickMenu) error {
-	if menu.Style != "radial" && menu.Style != "pad" {
+	if menu.Style != "radial" && menu.Style != "direct" && menu.Style != "pad" {
 		return fmt.Errorf("%w: unsupported quickMenu.style", ErrInvalidSetting)
 	}
 	if menu.HoldMs < 50 || menu.HoldMs > 2000 || len(menu.Sectors) != 8 {
 		return fmt.Errorf("%w: invalid quickMenu timing or sectors", ErrInvalidSetting)
+	}
+	if math.IsNaN(menu.Opacity) || math.IsInf(menu.Opacity, 0) || menu.Opacity < MinQuickMenuOpacity || menu.Opacity > MaxQuickMenuOpacity {
+		return fmt.Errorf("%w: quickMenu.opacity must be finite and between %g and %g", ErrInvalidSetting, MinQuickMenuOpacity, MaxQuickMenuOpacity)
 	}
 	points := []model.ScreenPoint{menu.Home}
 	for _, sector := range menu.Sectors {

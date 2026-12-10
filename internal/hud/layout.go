@@ -1,5 +1,17 @@
 package hud
 
+import "math"
+
+// OpacityAlphaByte converts a normalized quick-menu opacity (0.35..1.0) into
+// the Win32 SetLayeredWindowAttributes LWA_ALPHA byte (0..255).
+func OpacityAlphaByte(opacity float64) byte {
+	if math.IsNaN(opacity) || math.IsInf(opacity, 0) || opacity == 0 {
+		opacity = 0.76
+	}
+	opacity = min(max(opacity, 0.35), 1.0)
+	return byte(math.Round(opacity * 255))
+}
+
 // Dock positions a DPI-scaled window within the primary work area.
 func Dock(left, top, right, bottom, width, height, dpi int, position string) (x, y, w, h int) {
 	if dpi < 48 {

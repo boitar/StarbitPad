@@ -1,6 +1,8 @@
 package uinav
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"unsafe"
 )
@@ -133,6 +135,32 @@ func TestSamplePixelsFromDCOffscreenSingleBitBlt(t *testing.T) {
 		if got[i] != expected[p] {
 			t.Fatalf("point %v = %v, want %v", p, got[i], expected[p])
 		}
+	}
+
+	// GdiFlush returning 0 must fail and refuse to read unflushed DIB memory.
+	origFlush := gdiFlushCall
+	t.Cleanup(func() { gdiFlushCall = origFlush })
+	gdiFlushCall = func() (uintptr, error) { return 0, errors.New("flush failed") }
+	if pixels, err := samplePixelsFromDC(srcDC, points, sourceCopy); err == nil || pixels != nil || !strings.Contains(err.Error(), "GdiFlush") {
+		t.Fatalf("GdiFlush failure did not propagate error: pixels=%v err=%v", pixels, err)
+	}
+	gdiFlushCall = origFlush
+
+	// ReleaseDC returning 0 must propagate failure when sampling itself succeeded,
+	// and preserve the original sampling error when sampling already failed.
+	origGetDC, origReleaseDC := getDCCall, releaseDCCall
+	t.Cleanup(func() {
+		getDCCall = origGetDC
+		releaseDCCall = origReleaseDC
+	})
+	getDCCall = func(uintptr) (uintptr, error) { return srcDC, nil }
+	releaseDCCall = func(uintptr, uintptr) (uintptr, error) { return 0, errors.New("release failed") }
+	if pixels, err := samplePixels(0, points, sourceCopy); err == nil || pixels != nil || !strings.Contains(err.Error(), "ReleaseDC") {
+		t.Fatalf("ReleaseDC failure did not propagate: pixels=%v err=%v", pixels, err)
+	}
+	gdiFlushCall = func() (uintptr, error) { return 0, errors.New("flush failed") }
+	if pixels, err := samplePixels(0, points, sourceCopy); err == nil || pixels != nil || !strings.Contains(err.Error(), "GdiFlush") {
+		t.Fatalf("ReleaseDC failure overwrote prior error: pixels=%v err=%v", pixels, err)
 	}
 }
 

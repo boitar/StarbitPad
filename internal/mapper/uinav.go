@@ -15,6 +15,7 @@ var navigationButtons = [...]struct {
 	{"south", uinav.Accept}, {"east", uinav.Back}, {"lb", uinav.LB}, {"rb", uinav.RB},
 	{"dpadUp", uinav.DPadUp}, {"dpadDown", uinav.DPadDown},
 	{"dpadLeft", uinav.DPadLeft}, {"dpadRight", uinav.DPadRight},
+	{"west", uinav.Action0}, {"north", uinav.Action1}, {"lt", uinav.Action2},
 }
 
 func (e *Engine) SetNavigator(nav *uinav.Navigator) { e.nav = nav }

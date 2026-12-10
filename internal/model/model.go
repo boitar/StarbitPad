@@ -23,6 +23,7 @@ type QuickMenu struct {
 	Enabled bool         `json:"enabled"`
 	Style   string       `json:"style"`
 	HoldMs  int          `json:"holdMs"`
+	Opacity float64      `json:"opacity"`
 	Sectors []MenuSector `json:"sectors"`
 	Home    ScreenPoint  `json:"home"`
 }

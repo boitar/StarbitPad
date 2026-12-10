@@ -122,15 +122,19 @@ func SendWheel(delta int) error {
 	return Apply(Frame{Wheels: []int{delta}})
 }
 
-func sendWheelNative(delta int) error {
-	if delta == 0 {
-		return nil
-	}
+func buildWheelInput(delta int) nativeInput {
 	var event nativeInput
 	event.typ = inputMouse
 	putUint32(event.union[:], mouseDataOffset, uint32(int32(delta)))
 	putUint32(event.union[:], 12, mouseWheel)
-	return send(event)
+	return event
+}
+
+func sendWheelNative(delta int) error {
+	if delta == 0 {
+		return nil
+	}
+	return send(buildWheelInput(delta))
 }
 
 func buildMouseInput(action string, down bool) (nativeInput, bool) {

@@ -45,6 +45,7 @@ export interface QuickMenu {
   enabled: boolean;
   style: string;
   holdMs: number;
+  opacity: number;
   sectors: MenuSector[];
   home: ScreenPoint;
 }
