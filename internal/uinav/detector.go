@@ -135,7 +135,14 @@ func (pixels framePixels) active(targets []Target, client Client) int {
 	return active
 }
 
-const debounce = 120 * time.Millisecond
+const (
+	debounce     = 120 * time.Millisecond
+	directionTTL = 500 * time.Millisecond
+)
+
+func isDirectionOnly(button Buttons) bool {
+	return button&directionButtons != 0 && button&^directionButtons == 0
+}
 
 type detector struct {
 	profiles  Profiles
@@ -147,9 +154,14 @@ type detector struct {
 }
 
 func (d *detector) detect(desktop Desktop, window Window, button Buttons, now time.Time) (Match, bool, bool) {
-	if d.window.ID == window.ID && d.window.Client == window.Client && d.button == button &&
-		!now.Before(d.at) && now.Sub(d.at) < debounce {
-		return d.result, d.available, true
+	if d.window.ID == window.ID && d.window.Client == window.Client && !now.Before(d.at) {
+		elapsed := now.Sub(d.at)
+		sameGesture := d.button == button && elapsed < debounce
+		samePageDirections := d.available && d.result.Profile != nil &&
+			isDirectionOnly(d.button) && isDirectionOnly(button) && elapsed < directionTTL
+		if sameGesture || samePageDirections {
+			return d.result, d.available, true
+		}
 	}
 	d.window, d.button, d.at = window, button, now
 	d.result, d.available = identify(d.profiles, desktop, window)

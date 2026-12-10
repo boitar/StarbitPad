@@ -2,7 +2,9 @@ package uinav
 
 import (
 	"fmt"
+	"math"
 	"runtime"
+	"slices"
 	"syscall"
 	"unsafe"
 )
@@ -25,11 +27,11 @@ var (
 	releaseDC           = user32.NewProc("ReleaseDC")
 	createCompatibleDC  = gdi32.NewProc("CreateCompatibleDC")
 	deleteDC            = gdi32.NewProc("DeleteDC")
-	createBitmap        = gdi32.NewProc("CreateCompatibleBitmap")
+	createDIBSection    = gdi32.NewProc("CreateDIBSection")
 	selectObject        = gdi32.NewProc("SelectObject")
 	deleteObject        = gdi32.NewProc("DeleteObject")
 	bitBlt              = gdi32.NewProc("BitBlt")
-	getPixel            = gdi32.NewProc("GetPixel")
+	gdiFlush            = gdi32.NewProc("GdiFlush")
 	getCursorInfo       = user32.NewProc("GetCursorInfo")
 	getAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 	setCursorPos        = user32.NewProc("SetCursorPos")
@@ -37,6 +39,25 @@ var (
 
 type winPoint struct{ X, Y int32 }
 type winRect struct{ Left, Top, Right, Bottom int32 }
+
+type bitmapInfoHeader struct {
+	Size          uint32
+	Width         int32
+	Height        int32
+	Planes        uint16
+	BitCount      uint16
+	Compression   uint32
+	SizeImage     uint32
+	XPelsPerMeter int32
+	YPelsPerMeter int32
+	ClrUsed       uint32
+	ClrImportant  uint32
+}
+
+type bitmapInfo struct {
+	Header bitmapInfoHeader
+	Colors [1]uint32
+}
 
 type nativeDesktop struct {
 	hwnd   uintptr
@@ -114,21 +135,85 @@ func (d *nativeDesktop) Sample(window Window, points []Point) ([]RGB, bool) {
 		return nil, false
 	}
 	defer restore()
-	if !stillForeground(window) || !ownsPoints(window, points) {
+	if !stillForeground(window) || !clientContainsAll(window.Client, points) {
+		return nil, false
+	}
+	anchors := ownershipAnchors(points)
+	if !ownsAnchors(window.ID, anchors) {
 		return nil, false
 	}
 	pixels, err := samplePixels(0, points, sourceCopy|captureLayers)
 	_, visible := cursorPosition()
-	return pixels, err == nil && visible && stillForeground(window) && ownsPoints(window, points)
+	return pixels, err == nil && visible && stillForeground(window) && ownsAnchors(window.ID, anchors)
 }
 
 func ownsPoints(window Window, points []Point) bool {
+	return clientContainsAll(window.Client, points) && ownsAnchors(window.ID, ownershipAnchors(points))
+}
+
+func clientContainsAll(client Client, points []Point) bool {
 	for _, point := range points {
-		if !window.Client.contains(point) || windowAt(point) != window.ID {
+		if !client.contains(point) {
 			return false
 		}
 	}
 	return true
+}
+
+func ownsAnchors(hwnd uintptr, anchors []Point) bool {
+	for _, point := range anchors {
+		if windowAt(point) != hwnd {
+			return false
+		}
+	}
+	return true
+}
+
+func ownershipAnchors(points []Point) []Point {
+	const maxDirectChecks = 6
+	if len(points) <= maxDirectChecks {
+		return points
+	}
+	minX, maxX := points[0].X, points[0].X
+	minY, maxY := points[0].Y, points[0].Y
+	tl, tr, bl, br := points[0], points[0], points[0], points[0]
+	for _, p := range points[1:] {
+		minX, maxX = min(minX, p.X), max(maxX, p.X)
+		minY, maxY = min(minY, p.Y), max(maxY, p.Y)
+		if p.X+p.Y < tl.X+tl.Y {
+			tl = p
+		}
+		if p.X-p.Y > tr.X-tr.Y {
+			tr = p
+		}
+		if p.X-p.Y < bl.X-bl.Y {
+			bl = p
+		}
+		if p.X+p.Y > br.X+br.Y {
+			br = p
+		}
+	}
+	midX := minX + (maxX-minX)/2
+	midY := minY + (maxY-minY)/2
+	topCenter, center := points[0], points[0]
+	bestTop, bestCenter := int64(math.MaxInt64), int64(math.MaxInt64)
+	for _, p := range points {
+		dx, dyTop, dyMid := int64(p.X-midX), int64(p.Y-minY), int64(p.Y-midY)
+		if dist := dx*dx + dyTop*dyTop; dist < bestTop {
+			bestTop, topCenter = dist, p
+		}
+		if dist := dx*dx + dyMid*dyMid; dist < bestCenter {
+			bestCenter, center = dist, p
+		}
+	}
+	candidates := [6]Point{tl, topCenter, tr, bl, br, center}
+	anchors := make([]Point, 0, len(candidates))
+	for _, c := range candidates {
+		if !slices.Contains(anchors, c) {
+			anchors = append(anchors, c)
+		}
+	}
+	return anchors
 }
 
 func ApplyIntent(intent Intent, tap func(string) error, wheel func(int) error) error {
@@ -235,35 +320,104 @@ func samplePixels(hwnd uintptr, points []Point, rasterOp uintptr) ([]RGB, error)
 		return nil, fmt.Errorf("GetDC: %w", err)
 	}
 	defer releaseDC.Call(hwnd, source)
+	return samplePixelsFromDC(source, points, rasterOp)
+}
+
+func samplePixelsFromDC(source uintptr, points []Point, rasterOp uintptr) ([]RGB, error) {
+	if len(points) == 0 {
+		return nil, nil
+	}
+	origin, width, height, ok := pixelBounds(points)
+	if !ok {
+		return nil, fmt.Errorf("invalid sample bounds for %d points", len(points))
+	}
 	dest, _, err := createCompatibleDC.Call(source)
 	if dest == 0 {
 		return nil, fmt.Errorf("CreateCompatibleDC: %w", err)
 	}
 	defer deleteDC.Call(dest)
-	bitmap, _, err := createBitmap.Call(source, uintptr(len(points)), 1)
+
+	info := bitmapInfo{
+		Header: bitmapInfoHeader{
+			Size:        uint32(unsafe.Sizeof(bitmapInfoHeader{})),
+			Width:       int32(width),
+			Height:      -int32(height),
+			Planes:      1,
+			BitCount:    32,
+			Compression: biRGB,
+		},
+	}
+	var bits unsafe.Pointer
+	bitmap, _, err := createDIBSection.Call(
+		dest,
+		uintptr(unsafe.Pointer(&info)),
+		dibRGBColors,
+		uintptr(unsafe.Pointer(&bits)),
+		0,
+		0,
+	)
 	if bitmap == 0 {
-		return nil, fmt.Errorf("CreateCompatibleBitmap: %w", err)
+		return nil, fmt.Errorf("CreateDIBSection: %w", err)
 	}
 	defer deleteObject.Call(bitmap)
+	if bits == nil {
+		return nil, fmt.Errorf("CreateDIBSection returned nil buffer")
+	}
+
 	previous, _, err := selectObject.Call(dest, bitmap)
 	if previous == 0 || previous == ^uintptr(0) {
 		return nil, fmt.Errorf("SelectObject: %w", err)
 	}
 	defer selectObject.Call(dest, previous)
 
-	for index, point := range points {
-		result, _, err := bitBlt.Call(dest, uintptr(index), 0, 1, 1, source, uintptr(point.X), uintptr(point.Y), rasterOp)
-		if result == 0 {
-			return nil, fmt.Errorf("BitBlt at %v: %w", point, err)
-		}
+	result, _, err := bitBlt.Call(
+		dest,
+		0, 0,
+		uintptr(width), uintptr(height),
+		source,
+		uintptr(origin.X), uintptr(origin.Y),
+		rasterOp,
+	)
+	if result == 0 {
+		return nil, fmt.Errorf("BitBlt (%v %dx%d): %w", origin, width, height, err)
 	}
+	gdiFlush.Call()
+
+	buf := unsafe.Slice((*byte)(bits), width*height*4)
+	return decodeDIBPixels(buf, origin, width, height, points)
+}
+
+func pixelBounds(points []Point) (Point, int, int, bool) {
+	if len(points) == 0 {
+		return Point{}, 0, 0, false
+	}
+	minX, maxX := points[0].X, points[0].X
+	minY, maxY := points[0].Y, points[0].Y
+	for _, p := range points[1:] {
+		minX, maxX = min(minX, p.X), max(maxX, p.X)
+		minY, maxY = min(minY, p.Y), max(maxY, p.Y)
+	}
+	w := int64(maxX) - int64(minX) + 1
+	h := int64(maxY) - int64(minY) + 1
+	if w <= 0 || h <= 0 || w > math.MaxInt32 || h > math.MaxInt32 || w*h > maxDIBPixels {
+		return Point{}, 0, 0, false
+	}
+	return Point{X: minX, Y: minY}, int(w), int(h), true
+}
+
+func decodeDIBPixels(buf []byte, origin Point, width, height int, points []Point) ([]RGB, error) {
+	if width <= 0 || height <= 0 || int64(width)*int64(height)*4 > int64(len(buf)) {
+		return nil, fmt.Errorf("invalid DIB buffer: %dx%d len=%d", width, height, len(buf))
+	}
+	stride := width * 4
 	pixels := make([]RGB, len(points))
-	for index := range pixels {
-		color, _, _ := getPixel.Call(dest, uintptr(index), 0)
-		if uint32(color) == 0xffffffff {
-			return nil, fmt.Errorf("GetPixel failed at %v", points[index])
+	for index, point := range points {
+		x, y := point.X-origin.X, point.Y-origin.Y
+		if x < 0 || x >= width || y < 0 || y >= height {
+			return nil, fmt.Errorf("point %v outside DIB bounds (%v %dx%d)", point, origin, width, height)
 		}
-		pixels[index] = RGB{uint8(color), uint8(color >> 8), uint8(color >> 16)}
+		off := y*stride + x*4
+		pixels[index] = RGB{buf[off+2], buf[off+1], buf[off]}
 	}
 	return pixels, nil
 }
@@ -271,4 +425,7 @@ func samplePixels(hwnd uintptr, points []Point, rasterOp uintptr) ([]RGB, error)
 const (
 	sourceCopy    = 0x00cc0020
 	captureLayers = 0x40000000
+	biRGB         = 0
+	dibRGBColors  = 0
+	maxDIBPixels  = 64 * 1024 * 1024
 )

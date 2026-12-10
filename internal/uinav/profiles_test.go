@@ -11,15 +11,15 @@ func TestExternalProfilesOverrideAndFallback(t *testing.T) {
 	executable := filepath.Join(directory, "mapper.exe")
 	override := filepath.Join(directory, "ui-nav.json")
 	profiles, err := LoadProfiles(executable)
-	if err != nil || len(profiles.Pages) != 7 || !profiles.Pages[0].Calibrated {
-		t.Fatalf("missing override should load seven defaults: %+v, err=%v", profiles, err)
+	if err != nil || len(profiles.Pages) != 8 || !profiles.Pages[0].Calibrated {
+		t.Fatalf("missing override should load eight defaults: %+v, err=%v", profiles, err)
 	}
 	data := `{"profiles":[{"id":"settings","calibrated":false},{"id":"custom","calibrated":false}]}`
 	if err := os.WriteFile(override, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	profiles, err = LoadProfiles(executable)
-	if err != nil || len(profiles.Pages) != 8 || profiles.Pages[0].Calibrated || profiles.Pages[7].ID != "custom" {
+	if err != nil || len(profiles.Pages) != 9 || profiles.Pages[0].Calibrated || profiles.Pages[8].ID != "custom" {
 		t.Fatalf("override did not replace by ID and preserve other profiles: %+v, err=%v", profiles, err)
 	}
 	badOverrides := []string{
@@ -36,7 +36,7 @@ func TestExternalProfilesOverrideAndFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 		profiles, err = LoadProfiles(executable)
-		if err == nil || len(profiles.Pages) != 7 || !profiles.Pages[0].Calibrated {
+		if err == nil || len(profiles.Pages) != 8 || !profiles.Pages[0].Calibrated {
 			t.Fatalf("invalid override should atomically fall back: %s, err=%v", data, err)
 		}
 	}

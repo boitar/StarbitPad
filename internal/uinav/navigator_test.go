@@ -391,18 +391,20 @@ func TestStarVoyageBannersTabsNodesScrollAndSafeGacha(t *testing.T) {
 }
 
 func TestShopTabsAndScrollTarget(t *testing.T) {
-	h := newHarness(t, shopPixels())
+	h := newHarness(t, shopTabPixels(2))
 	// shop starts on shop-3 (index 2): RB -> shop-4 (3), RB wraps -> shop-1 (0), LB wraps -> shop-4 (3), LB -> shop-3 (2).
+	// Tab 4 includes the real dark brown center stroke at (1086,60), gold bottom ring at (1086,88), and shifted pill edge at (1122,60).
 	assertMove(t, h.press(RB), Point{1086, 60}, true)
-	delete(h.desktop.pixels, Point{1002, 60})
-	h.desktop.pixels[Point{1086, 60}] = RGB{238, 200, 95}
+	h.desktop.pixels = shopTabPixels(3)
 	assertMove(t, h.press(RB), Point{834, 60}, true)
-	delete(h.desktop.pixels, Point{1086, 60})
-	h.desktop.pixels[Point{834, 60}] = RGB{238, 200, 95}
+	h.desktop.pixels = shopTabPixels(0)
 	assertMove(t, h.press(LB), Point{1086, 60}, true)
-	delete(h.desktop.pixels, Point{834, 60})
-	h.desktop.pixels[Point{1086, 60}] = RGB{238, 200, 95}
+	h.desktop.pixels = shopTabPixels(3)
 	assertMove(t, h.press(LB), Point{1002, 60}, true)
+	h.desktop.pixels = shopTabPixels(2)
+	assertMove(t, h.press(LB), Point{918, 60}, true)
+	h.desktop.pixels = shopTabPixels(1)
+	assertMove(t, h.press(LB), Point{834, 60}, true)
 	captures := h.desktop.calls
 	for range 40 {
 		result := h.step(Controls{RightY: 1}, 4*time.Millisecond)
@@ -652,4 +654,103 @@ func TestRapidRepeatedGesturesWithinDebounceWindow(t *testing.T) {
 			t.Fatalf("rapid DPadDown at last banner emitted redundant click: %+v", boundary)
 		}
 	})
+}
+
+func TestCrossDirectionCacheZeroRecaptureOnPhone(t *testing.T) {
+	h := newHarness(t, phonePixels())
+	h.desktop.window.Cursor = Point{242, 322} // shop
+	pressAfter := func(button Buttons, gap time.Duration) Decision {
+		h.step(Controls{}, 10*time.Millisecond)
+		return h.step(Controls{Buttons: button}, gap-10*time.Millisecond)
+	}
+
+	// First press captures once, then 4 cross-direction presses over 400ms must incur 0 extra captures.
+	assertMove(t, h.press(DPadRight), Point{381, 322}, false)
+	if h.desktop.calls != 1 {
+		t.Fatalf("initial capture count = %d, want 1", h.desktop.calls)
+	}
+	assertMove(t, pressAfter(DPadDown, 100*time.Millisecond), Point{381, 486}, false)
+	assertMove(t, pressAfter(DPadRight, 100*time.Millisecond), Point{520, 486}, false)
+	assertMove(t, pressAfter(DPadDown, 100*time.Millisecond), Point{520, 650}, false)
+	assertMove(t, pressAfter(DPadLeft, 100*time.Millisecond), Point{381, 650}, false)
+	if h.desktop.calls != 1 {
+		t.Fatalf("cross-direction phone navigation resampled: calls=%d want 1", h.desktop.calls)
+	}
+
+	// Accept clicks current focused cell and invalidates page cache.
+	confirm := pressAfter(Accept, 40*time.Millisecond)
+	if !confirm.Click || confirm.Consumed&Accept == 0 {
+		t.Fatalf("Accept on focused phone cell failed: %+v", confirm)
+	}
+	assertMove(t, pressAfter(DPadUp, 40*time.Millisecond), Point{381, 486}, false)
+	if h.desktop.calls != 2 {
+		t.Fatalf("Accept did not invalidate directional cache: calls=%d want 2", h.desktop.calls)
+	}
+}
+
+func TestEmotesGridNavigationAcceptAndLeftStickScroll(t *testing.T) {
+	h := newHarness(t, emotesPixels(true))
+	pressAfter := func(button Buttons, gap time.Duration) Decision {
+		h.step(Controls{}, 10*time.Millisecond)
+		return h.step(Controls{Buttons: button}, gap-10*time.Millisecond)
+	}
+
+	// Cursor at r1c1 (1920-607=1313, 205): auto-activates grid without View and moves cleanly across 4x5 grid with 0 extra captures.
+	h.desktop.window.Cursor = Point{1313, 205}
+	first := h.press(DPadRight)
+	if !first.Grid {
+		t.Fatalf("emotes D-pad did not auto-activate grid: %+v", first)
+	}
+	assertMove(t, first, Point{1478, 205}, false) // r1c2 (1920-442, 205)
+	assertMove(t, pressAfter(DPadRight, 60*time.Millisecond), Point{1644, 205}, false) // r1c3 (1920-276, 205)
+	assertMove(t, pressAfter(DPadRight, 60*time.Millisecond), Point{1809, 205}, false) // r1c4 (1920-111, 205)
+	// Right boundary stops cleanly without clicking.
+	if edge := pressAfter(DPadRight, 60*time.Millisecond); edge.Move != nil || edge.Click || edge.Consumed&DPadRight == 0 {
+		t.Fatalf("emotes right boundary moved or clicked: %+v", edge)
+	}
+	// Walk down column 4 to r5c4, then left to r5c3 and up to r4c3 — all inside one 500ms cache window (1 capture total).
+	assertMove(t, pressAfter(DPadDown, 50*time.Millisecond), Point{1809, 379}, false) // r2c4
+	assertMove(t, pressAfter(DPadDown, 50*time.Millisecond), Point{1809, 554}, false) // r3c4
+	assertMove(t, pressAfter(DPadDown, 50*time.Millisecond), Point{1809, 730}, false) // r4c4
+	assertMove(t, pressAfter(DPadDown, 50*time.Millisecond), Point{1809, 905}, false) // r5c4
+	assertMove(t, pressAfter(DPadLeft, 50*time.Millisecond), Point{1644, 905}, false) // r5c3
+	assertMove(t, pressAfter(DPadUp, 50*time.Millisecond), Point{1644, 730}, false)   // r4c3
+	if h.desktop.calls != 1 {
+		t.Fatalf("emotes cross-direction navigation resampled: calls=%d want 1", h.desktop.calls)
+	}
+
+	// Left stick scrolls emote drawer at scrollTarget (1920-360=1560, 554) while Right stick stays free.
+	h.step(Controls{}, 4*time.Millisecond)
+	for range 40 {
+		res := h.step(Controls{RightY: -1}, 4*time.Millisecond)
+		if res.Wheel != 0 || res.UseRightY {
+			t.Fatalf("emotes hijacked right stick: %+v", res)
+		}
+	}
+	scrolled := false
+	for range 50 {
+		res := h.step(Controls{LeftY: -1}, 4*time.Millisecond)
+		if res.UseRightY {
+			t.Fatalf("emotes set UseRightY during LeftY scroll: %+v", res)
+		}
+		if res.Wheel != 0 {
+			assertMove(t, res, Point{1560, 554}, false)
+			if res.Wheel != -120 || h.desktop.calls != 1 {
+				t.Fatalf("emotes wheel=%d calls=%d, want -120 and 1", res.Wheel, h.desktop.calls)
+			}
+			scrolled = true
+			break
+		}
+	}
+	if !scrolled {
+		t.Fatal("emotes did not scroll with left stick")
+	}
+
+	// Re-snap with D-pad and press A (Accept) to click & play focused emote.
+	h.desktop.window.Cursor = Point{1313, 205}
+	assertMove(t, h.press(DPadDown), Point{1313, 379}, false) // r2c1
+	play := pressAfter(Accept, 40*time.Millisecond)
+	if !play.Click || play.Move != nil || play.Consumed&Accept == 0 || play.Grid {
+		t.Fatalf("Accept on focused emote did not click cleanly: %+v", play)
+	}
 }

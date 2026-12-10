@@ -100,15 +100,15 @@
         {"point":{"at":"top-left","dx":340,"dy":55},"color":{"rgb":[229,226,211],"tolerance":24}},
         {"point":{"at":"top-center","dx":290,"dy":55},"color":{"rgb":[230,228,207],"tolerance":24}},
         {"point":{"at":"bottom-left","dx":200,"dy":-35},"color":{"rgb":[237,235,214],"tolerance":24}},
-        {"point":{"at":"top-center","dx":-163,"dy":60},"color":{"rgb":[65,64,59],"tolerance":18}},
-        {"point":{"at":"top-center","dx":162,"dy":60},"color":{"rgb":[65,64,59],"tolerance":18}}
+        {"point":{"at":"top-center","dx":-163,"dy":60},"color":{"rgb":[65,64,59],"tolerance":34}},
+        {"point":{"at":"top-center","dx":162,"dy":60},"color":{"rgb":[65,64,59],"tolerance":34}}
       ],
       "wrapTabs": true,
       "tabs": [
-        {"id":"shop-1","point":{"at":"top-center","dx":-126,"dy":60},"highlight":{"point":{"at":"top-center","dx":-126,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
-        {"id":"shop-2","point":{"at":"top-center","dx":-42,"dy":60},"highlight":{"point":{"at":"top-center","dx":-42,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
-        {"id":"shop-3","point":{"at":"top-center","dx":42,"dy":60},"highlight":{"point":{"at":"top-center","dx":42,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}},
-        {"id":"shop-4","point":{"at":"top-center","dx":126,"dy":60},"highlight":{"point":{"at":"top-center","dx":126,"dy":60},"color":{"rgb":[250,215,99],"tolerance":45,"hue":{"min":32,"max":69}}}}
+        {"id":"shop-1","point":{"at":"top-center","dx":-126,"dy":60},"highlight":{"point":{"at":"top-center","dx":-126,"dy":88},"color":{"rgb":[248,210,101],"tolerance":42,"hue":{"min":30,"max":70}}}},
+        {"id":"shop-2","point":{"at":"top-center","dx":-42,"dy":60},"highlight":{"point":{"at":"top-center","dx":-42,"dy":88},"color":{"rgb":[248,210,101],"tolerance":42,"hue":{"min":30,"max":70}}}},
+        {"id":"shop-3","point":{"at":"top-center","dx":42,"dy":60},"highlight":{"point":{"at":"top-center","dx":42,"dy":88},"color":{"rgb":[248,210,101],"tolerance":42,"hue":{"min":30,"max":70}}}},
+        {"id":"shop-4","point":{"at":"top-center","dx":126,"dy":60},"highlight":{"point":{"at":"top-center","dx":126,"dy":88},"color":{"rgb":[248,210,101],"tolerance":42,"hue":{"min":30,"max":70}}}}
       ],
       "scrollTarget": {"at":"center","dx":0,"dy":60}
     },
@@ -117,11 +117,12 @@
       "calibrated": true,
       "requireActiveTab": true,
       "fingerprint": [
-        {"point":{"at":"top-center","dx":0,"dy":55},"color":{"rgb":[132,178,175],"tolerance":34}},
-        {"point":{"at":"top-center","dx":260,"dy":55},"color":{"rgb":[132,178,175],"tolerance":34}},
-        {"point":{"at":"top-left","dx":345,"dy":22},"color":{"rgb":[72,92,93],"tolerance":32}},
-        {"point":{"at":"top-left","dx":345,"dy":95},"color":{"rgb":[68,92,92],"tolerance":32}},
-        {"point":{"at":"top-right","dx":-30,"dy":450},"color":{"rgb":[132,178,175],"tolerance":34}}
+        {"point":{"at":"top-left","dx":345,"dy":22},"color":{"rgb":[70,92,91],"tolerance":26}},
+        {"point":{"at":"top-left","dx":345,"dy":100},"color":{"rgb":[69,92,92],"tolerance":26}},
+        {"point":{"at":"top-left","dx":180,"dy":20},"color":{"rgb":[66,93,92],"tolerance":26}},
+        {"point":{"at":"top-left","dx":495,"dy":20},"color":{"rgb":[68,92,93],"tolerance":26}},
+        {"point":{"at":"top-right","dx":-86,"dy":62},"color":{"rgb":[255,250,218],"tolerance":32}},
+        {"point":{"at":"top-right","dx":-115,"dy":62},"color":{"rgb":[54,46,43],"tolerance":28}}
       ],
       "wrapTabs": true,
       "tabs": [
@@ -175,6 +176,42 @@
         {"id":"banner-5","point":{"at":"top-left","dx":220,"dy":1005},"highlight":{"point":{"at":"top-left","dx":56,"dy":1005},"color":{"rgb":[255,250,218],"tolerance":42,"brightness":{"min":200,"max":255}}}}
       ],
       "scrollTarget": {"at":"top-left","dx":220,"dy":560}
+    },
+    {
+      "id": "emotes",
+      "calibrated": true,
+      "fingerprint": [
+        {"point":{"at":"top-right","dx":-86,"dy":62},"color":{"rgb":[255,251,216],"tolerance":34}},
+        {"point":{"at":"top-right","dx":-115,"dy":62},"color":{"brightness":{"min":15,"max":95}}},
+        {"point":{"at":"top-right","dx":-655,"dy":148},"color":{"brightness":{"min":20,"max":135}}},
+        {"point":{"at":"top-right","dx":-160,"dy":148},"color":{"brightness":{"min":20,"max":135}}},
+        {"point":{"at":"top-right","dx":-490,"dy":495},"color":{"brightness":{"min":20,"max":135}}},
+        {"point":{"at":"top-right","dx":-655,"dy":865},"color":{"brightness":{"min":20,"max":135}}},
+        {"point":{"at":"top-right","dx":-160,"dy":865},"color":{"brightness":{"min":20,"max":135}}}
+      ],
+      "nodes": [
+        {"id":"r1c1","point":{"at":"top-right","dx":-607,"dy":205}},
+        {"id":"r1c2","point":{"at":"top-right","dx":-442,"dy":205}},
+        {"id":"r1c3","point":{"at":"top-right","dx":-276,"dy":205}},
+        {"id":"r1c4","point":{"at":"top-right","dx":-111,"dy":205}},
+        {"id":"r2c1","point":{"at":"top-right","dx":-607,"dy":379}},
+        {"id":"r2c2","point":{"at":"top-right","dx":-442,"dy":379}},
+        {"id":"r2c3","point":{"at":"top-right","dx":-276,"dy":379}},
+        {"id":"r2c4","point":{"at":"top-right","dx":-111,"dy":379}},
+        {"id":"r3c1","point":{"at":"top-right","dx":-607,"dy":554}},
+        {"id":"r3c2","point":{"at":"top-right","dx":-442,"dy":554}},
+        {"id":"r3c3","point":{"at":"top-right","dx":-276,"dy":554}},
+        {"id":"r3c4","point":{"at":"top-right","dx":-111,"dy":554}},
+        {"id":"r4c1","point":{"at":"top-right","dx":-607,"dy":730}},
+        {"id":"r4c2","point":{"at":"top-right","dx":-442,"dy":730}},
+        {"id":"r4c3","point":{"at":"top-right","dx":-276,"dy":730}},
+        {"id":"r4c4","point":{"at":"top-right","dx":-111,"dy":730}},
+        {"id":"r5c1","point":{"at":"top-right","dx":-607,"dy":905}},
+        {"id":"r5c2","point":{"at":"top-right","dx":-442,"dy":905}},
+        {"id":"r5c3","point":{"at":"top-right","dx":-276,"dy":905}},
+        {"id":"r5c4","point":{"at":"top-right","dx":-111,"dy":905}}
+      ],
+      "scrollTarget": {"at":"top-right","dx":-360,"dy":554}
     }
   ]
 }

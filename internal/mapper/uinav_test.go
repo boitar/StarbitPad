@@ -124,17 +124,28 @@ func TestNavigationLBPrevTabWinsOverToolRingAcrossPages(t *testing.T) {
 			name: "shop-wrap-left",
 			pixels: map[uinav.Point]uinav.RGB{
 				{X: 340, Y: 55}: {229, 226, 211}, {X: 1250, Y: 55}: {230, 228, 207}, {X: 200, Y: 1045}: {237, 235, 214},
-				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {65, 64, 59}, {X: 834, Y: 60}: {250, 215, 99},
+				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {65, 64, 59},
+				{X: 834, Y: 88}: {248, 210, 101}, {X: 918, Y: 88}: {65, 64, 60}, {X: 1002, Y: 88}: {65, 64, 60}, {X: 1086, Y: 88}: {65, 64, 60},
 			},
 			wantMove: &uinav.Point{X: 1086, Y: 60}, wantClick: true,
 		},
 		{
+			name: "shop-tab-4-return-left",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 340, Y: 55}: {229, 226, 211}, {X: 1250, Y: 55}: {230, 228, 207}, {X: 200, Y: 1045}: {237, 235, 214},
+				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {71, 66, 37}, {X: 1086, Y: 60}: {94, 65, 23},
+				{X: 834, Y: 88}: {65, 64, 60}, {X: 918, Y: 88}: {65, 64, 60}, {X: 1002, Y: 88}: {65, 64, 60}, {X: 1086, Y: 88}: {248, 210, 101},
+			},
+			wantMove: &uinav.Point{X: 1002, Y: 60}, wantClick: true,
+		},
+		{
 			name: "footprints-daily-back-to-permanent",
 			pixels: map[uinav.Point]uinav.RGB{
-				{X: 960, Y: 55}: {132, 178, 175}, {X: 1220, Y: 55}: {132, 178, 175},
-				{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 95}: {68, 92, 92}, {X: 1890, Y: 450}: {132, 178, 175},
-				{X: 1500, Y: 300}: {248, 224, 132}, {X: 1500, Y: 700}: {248, 224, 132}, {X: 20, Y: 450}: {132, 178, 175},
-				{X: 110, Y: 62}: {52, 72, 74}, {X: 420, Y: 62}: {250, 212, 96},
+				{X: 960, Y: 55}: {73, 129, 144},
+				{X: 345, Y: 22}: {69, 91, 89}, {X: 345, Y: 100}: {68, 92, 92},
+				{X: 180, Y: 20}: {66, 92, 93}, {X: 495, Y: 20}: {66, 92, 91},
+				{X: 1834, Y: 62}: {255, 250, 218}, {X: 1805, Y: 62}: {54, 46, 43},
+				{X: 110, Y: 62}: {68, 92, 92}, {X: 420, Y: 62}: {244, 200, 93},
 			},
 			wantMove: &uinav.Point{X: 200, Y: 62}, wantClick: true,
 		},
@@ -284,8 +295,9 @@ func TestAutoGridAndMenusKeepLeftWheelAndRightStickY(t *testing.T) {
 		{
 			name: "footprints",
 			pixels: map[uinav.Point]uinav.RGB{
-				{X: 960, Y: 55}: {132, 178, 175}, {X: 1220, Y: 55}: {132, 178, 175},
-				{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 95}: {68, 92, 92}, {X: 1890, Y: 450}: {132, 178, 175},
+				{X: 345, Y: 22}: {72, 92, 93}, {X: 345, Y: 100}: {70, 91, 92},
+				{X: 180, Y: 20}: {66, 95, 91}, {X: 495, Y: 20}: {69, 93, 95},
+				{X: 1834, Y: 62}: {255, 250, 218}, {X: 1805, Y: 62}: {54, 46, 43},
 				{X: 110, Y: 62}: {244, 200, 93}, {X: 420, Y: 62}: {68, 92, 92},
 			},
 			startCursor:    uinav.Point{X: 99, Y: 262},
@@ -297,12 +309,25 @@ func TestAutoGridAndMenusKeepLeftWheelAndRightStickY(t *testing.T) {
 			name: "shop",
 			pixels: map[uinav.Point]uinav.RGB{
 				{X: 340, Y: 55}: {229, 226, 211}, {X: 1250, Y: 55}: {230, 228, 207}, {X: 200, Y: 1045}: {237, 235, 214},
-				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {65, 64, 59}, {X: 1002, Y: 60}: {238, 200, 95},
+				{X: 797, Y: 60}: {65, 64, 59}, {X: 1122, Y: 60}: {65, 64, 59},
+				{X: 834, Y: 88}: {65, 64, 60}, {X: 918, Y: 88}: {65, 64, 60}, {X: 1002, Y: 88}: {248, 210, 101}, {X: 1086, Y: 88}: {65, 64, 60},
 			},
 			startCursor:    uinav.Point{X: 960, Y: 540},
 			triggerButton:  "rb",
 			wantFirstMove:  uinav.Point{X: 1086, Y: 60},
 			wantScrollMove: &uinav.Point{X: 960, Y: 600},
+		},
+		{
+			name: "emotes-auto-grid",
+			pixels: map[uinav.Point]uinav.RGB{
+				{X: 1834, Y: 62}: {255, 251, 216}, {X: 1805, Y: 62}: {54, 46, 43},
+				{X: 1265, Y: 148}: {92, 98, 94}, {X: 1760, Y: 148}: {92, 98, 94},
+				{X: 1430, Y: 495}: {92, 98, 94}, {X: 1265, Y: 865}: {92, 98, 94}, {X: 1760, Y: 865}: {92, 98, 94},
+			},
+			startCursor:    uinav.Point{X: 1313, Y: 205},
+			triggerButton:  "dpadRight",
+			wantFirstMove:  uinav.Point{X: 1478, Y: 205},
+			wantScrollMove: &uinav.Point{X: 1560, Y: 554},
 		},
 	}
 
